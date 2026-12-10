@@ -38,7 +38,11 @@ let lastData = null; // cache of last fetched raw data for unit re-render
 let favoriteCities = loadFavorites();
 let searchDebounce = null;
 let searchRequestId = 0; // guards against out-of-order autocomplete responses
-let weatherRequestId = 0; // guards against out-of-order weather responses
+let weatherRequestId = 0; // guards against out-of-order weather responses (and geolocation/reverse-geocoding ones)
+
+const WEATHER_MAX_AGE_MS = 15 * 60 * 1000; // older than this, the weather on screen is refreshed in the background
+const FORECAST_TIMEOUT_MS = 15000;
+const SECONDARY_TIMEOUT_MS = 5000; // air quality and reverse geocoding: nice to have, not worth a long wait
 
 // Inline SVGs instead of emoji so these icons pick up currentColor (and
 // therefore the same hover/active color transitions as everything else in
@@ -250,6 +254,25 @@ function escapeHtml(str) {
   }[ch]));
 }
 
+// fetch() has no timeout of its own, so a server that accepts the connection
+// but never answers would leave the app waiting forever. Covers reading the
+// body too, not just the headers.
+function fetchJson(url, timeoutMs) {
+  const controller = new AbortController();
+  let timeoutId;
+  const timeout = new Promise((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`No response after ${timeoutMs} ms`));
+      controller.abort();
+    }, timeoutMs);
+  });
+  const request = (async () => {
+    const res = await fetch(url, { signal: controller.signal });
+    return { ok: res.ok, status: res.status, data: await res.json() };
+  })();
+  return Promise.race([request, timeout]).finally(() => clearTimeout(timeoutId));
+}
+
 function updateClock(tz) {
   const now = new Date();
   try {
@@ -393,10 +416,8 @@ if (!('geolocation' in navigator)) {
 async function reverseGeocode(lat, lon) {
   try {
     const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&zoom=10&accept-language=${lang}`;
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (!data || data.error) return null;
+    const { ok, data } = await fetchJson(url, SECONDARY_TIMEOUT_MS);
+    if (!ok || !data || data.error) return null;
     const name = data.name || data.address?.city || data.address?.town || data.address?.village;
     if (!name) return null;
     return { name, country: data.address?.country || '' };
@@ -406,7 +427,12 @@ async function reverseGeocode(lat, lon) {
   }
 }
 
+// ~1 km: plenty for a forecast, and it keeps the user's exact position out of
+// the address bar, shared links, localStorage and third-party requests.
+function roundCoord(v) { return Number(v.toFixed(2)); }
+
 geoBtn.addEventListener('click', () => {
+  const requestId = ++weatherRequestId; // so picking a city while this is pending wins over it
   geoBtn.disabled = true;
   mainPanel.innerHTML = `<div class="status-line">${t('locating')}</div>`;
   hourlyPanel.style.display = 'none';
@@ -414,14 +440,17 @@ geoBtn.addEventListener('click', () => {
 
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
-      const { latitude, longitude } = pos.coords;
-      const place = await reverseGeocode(latitude, longitude);
+      const lat = roundCoord(pos.coords.latitude);
+      const lon = roundCoord(pos.coords.longitude);
+      const place = await reverseGeocode(lat, lon);
       geoBtn.disabled = false;
-      loadWeather(latitude, longitude, place ? place.name : t('myLocation'), place ? place.country : '');
+      if (requestId !== weatherRequestId) return;
+      loadWeather(lat, lon, place ? place.name : t('myLocation'), place ? place.country : '');
     },
     (err) => {
       geoBtn.disabled = false;
       console.error(err);
+      if (requestId !== weatherRequestId) return;
       mainPanel.innerHTML = `<div class="status-line error">${t('geoError')}</div>`;
     },
     { timeout: 10000 }
@@ -857,11 +886,15 @@ langToggle.addEventListener('click', () => {
 });
 
 // ---------- Main fetch + render ----------
-async function loadWeather(lat, lon, name, country) {
+// `background` refreshes the city already on screen: no loading state, and if
+// it fails the weather already shown stays there.
+async function loadWeather(lat, lon, name, country, { background = false } = {}) {
   const requestId = ++weatherRequestId;
-  mainPanel.innerHTML = `<div class="status-line">${t('loading')}</div>`;
-  hourlyPanel.style.display = 'none';
-  dailyPanel.style.display = 'none';
+  if (!background) {
+    mainPanel.innerHTML = `<div class="status-line">${t('loading')}</div>`;
+    hourlyPanel.style.display = 'none';
+    dailyPanel.style.display = 'none';
+  }
 
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
@@ -875,37 +908,53 @@ async function loadWeather(lat, lon, name, country) {
       `alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto`;
 
     // Air quality is a bonus metric: fetched alongside the forecast but never allowed
-    // to fail the whole request — if it errors out we just show '—' for that metric.
-    const [res, airRes] = await Promise.all([fetch(url), fetch(airQualityUrl).catch(() => null)]);
+    // to fail (or stall) the whole request — if it errors out or takes too long we
+    // just show '—' for that metric.
+    const [res, airRes] = await Promise.all([
+      fetchJson(url, FORECAST_TIMEOUT_MS),
+      fetchJson(airQualityUrl, SECONDARY_TIMEOUT_MS).catch((e) => {
+        console.warn('Air quality unavailable', e);
+        return null;
+      }),
+    ]);
     if (requestId !== weatherRequestId) return; // a newer city selection already superseded this request
 
-    const data = await res.json();
+    const data = res.data;
     if (!res.ok || data.error) {
       throw new Error(data.reason || `Forecast API responded ${res.status}`);
     }
 
     // Holds the whole `current` object (not just european_aqi) so the detail
     // modal (opened later, on click) has the pollutant breakdown available.
-    let airQuality = null;
-    try {
-      if (airRes && airRes.ok) {
-        const airData = await airRes.json();
-        if (!airData.error && airData.current) airQuality = airData.current;
-      }
-    } catch (e) {
-      console.warn('Air quality unavailable', e);
-    }
+    const airData = airRes && airRes.ok ? airRes.data : null;
+    const airQuality = airData && !airData.error && airData.current ? airData.current : null;
 
-    if (requestId !== weatherRequestId) return; // a newer city selection superseded this one while awaiting the JSON bodies above
-    lastData = { data, airQuality, name, country, lat, lon };
-    saveLastCity(name, country, lat, lon);
-    updateUrlForCity(name, country, lat, lon);
+    lastData = { data, airQuality, name, country, lat, lon, requestId, loadedAt: Date.now() };
+    if (!background) {
+      saveLastCity(name, country, lat, lon);
+      updateUrlForCity(name, country, lat, lon);
+    }
     renderAll(lastData);
   } catch (e) {
     if (requestId !== weatherRequestId) return;
     console.error(e);
+    if (background) {
+      lastData.requestId = requestId; // still the city on screen: lets refreshWeatherIfStale try again
+      return;
+    }
     mainPanel.innerHTML = `<div class="status-line error">${t('weatherError')}</div>`;
   }
+}
+
+// An installed PWA can sit in the background for days without reloading.
+// Only runs when lastData came from the latest request: otherwise another
+// load, refresh or geolocation is in progress (or just failed and its error is
+// on screen), and this must not take its place.
+function refreshWeatherIfStale() {
+  if (!lastData || lastData.requestId !== weatherRequestId) return;
+  if (Date.now() - lastData.loadedAt < WEATHER_MAX_AGE_MS) return;
+  const { lat, lon, name, country } = lastData;
+  loadWeather(lat, lon, name, country, { background: true });
 }
 
 // hourly.time comes back from Open-Meteo already in the city's local time but
@@ -1022,6 +1071,10 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
     mainPanel.querySelector('.aqi-val').addEventListener('click', (e) => { aqiModalTrigger = e.currentTarget; openAqiModal(); });
   }
   mainPanel.querySelector('.precip-val').addEventListener('click', (e) => { precipModalTrigger = e.currentTarget; openPrecipModal(); });
+  // A background refresh can re-render with a modal open: focus must return to
+  // the new button on close, the old one is no longer in the page.
+  if (aqiModalTrigger) aqiModalTrigger = mainPanel.querySelector('.aqi-val');
+  if (precipModalTrigger) precipModalTrigger = mainPanel.querySelector('.precip-val');
 
   // Hourly: next 24h starting from current hour
   const startIdx = currentHourIdx;
@@ -1088,7 +1141,9 @@ if (sharedCity) {
   if (sharedCity.name) {
     loadWeather(sharedCity.lat, sharedCity.lon, sharedCity.name, sharedCity.country);
   } else {
+    const requestId = ++weatherRequestId;
     reverseGeocode(sharedCity.lat, sharedCity.lon).then((place) => {
+      if (requestId !== weatherRequestId) return; // a city was picked in the meantime
       loadWeather(sharedCity.lat, sharedCity.lon, place ? place.name : t('myLocation'), place ? place.country : '');
     });
   }
@@ -1100,7 +1155,10 @@ if (sharedCity) {
     loadWeather(40.4168, -3.7038, 'Madrid', 'Spain');
   }
 }
-setInterval(() => { if (lastData) updateClock(lastData.data.timezone); }, 30000);
+setInterval(() => {
+  if (lastData) updateClock(lastData.data.timezone);
+  if (document.visibilityState === 'visible') refreshWeatherIfStale();
+}, 30000);
 
 // ---------- PWA update banner ----------
 function showUpdateBanner() {
@@ -1143,6 +1201,7 @@ checkForAppUpdate();
 setInterval(checkForAppUpdate, 5 * 60 * 1000);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
+    refreshWeatherIfStale();
     checkForAppUpdate();
     setRandomBackgroundPhoto();
   }

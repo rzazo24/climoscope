@@ -143,11 +143,13 @@ function loadApp({ fetchImpl, localStorageSeed = {}, urlSearch = '' } = {}) {
     return elements[id];
   }
 
+  const documentEvents = makeElement('document');
   global.document = {
     getElementById,
     querySelector: () => makeElement('anon'),
     querySelectorAll: () => [],
-    addEventListener() {},
+    addEventListener: documentEvents.addEventListener,
+    dispatchEvent: documentEvents.dispatchEvent,
     documentElement: makeElement('documentElement'),
     visibilityState: 'visible',
   };
