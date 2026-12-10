@@ -40,3 +40,14 @@ test('an air-quality response with no current block at all is treated as missing
   assert.match(html, /Madrid/);
   assert.match(html, /class="val aqi-val clickable-metric">—</);
 });
+
+test('an air-quality request that never answers does not hold back the weather', async () => {
+  const inner = mockFetch([['v1/forecast', makeWeatherResponse()]]);
+  const { elements } = loadApp({
+    fetchImpl: (url) => (String(url).includes('v1/air-quality') ? new Promise(() => {}) : inner(url)),
+  });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('metric'), { timeout: 8000 });
+
+  assert.match(elements.mainPanel.innerHTML, /Madrid/);
+  assert.match(elements.mainPanel.innerHTML, /class="val aqi-val clickable-metric">—</);
+});

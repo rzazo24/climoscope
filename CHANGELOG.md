@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.4.11] - 2026-12-10
+
+### Fixed
+- The weather on screen is now refreshed in the background once it's over 15 minutes old (while the app is visible, or on returning to it) — an installed PWA could keep showing yesterday's weather next to today's clock
+- "Use my location" rounds the coordinates to 2 decimals (~1 km), so shared links no longer reveal the exact position
+- Picking a city while geolocation (or naming a shared link without `name`) was still pending got overwritten by the late response or its error
+- An air quality, forecast or Nominatim request that never answers no longer leaves the app stuck loading: they now time out
+
 ## [1.4.10] - 2026-10-01
 
 ### Changed
