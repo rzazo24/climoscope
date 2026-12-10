@@ -1008,6 +1008,37 @@ function currentHourIdxFor(times, tz) {
   return Math.max(0, times.findIndex((t) => new Date(t) >= new Date()));
 }
 
+// Most repeated icon in a list of weather codes, as its most repeated code.
+// Ties go to the higher (more severe) code.
+function predominantCode(codes) {
+  const iconOf = (code) => (WEATHER[code] || {}).icon;
+  const count = (code, same) => codes.filter((c) => same(c, code)).length;
+  const sameIcon = (a, b) => iconOf(a) === iconOf(b);
+  const sameCode = (a, b) => a === b;
+  return [...codes].sort((a, b) => count(b, sameIcon) - count(a, sameIcon)
+    || (sameIcon(a, b) ? count(b, sameCode) - count(a, sameCode) : 0)
+    || b - a)[0];
+}
+
+// Open-Meteo's daily weathercode is the most severe of the day, so an hour of
+// fog at dawn labels the whole day as foggy. Use what predominates in daylight
+// instead, except that thunderstorms always show, and rain or snow do when they
+// take up at least a quarter of the daylight hours.
+function dailyCodeFor(day, hourly, fallback) {
+  const hours = hourly.time
+    .map((time, i) => ({ time, code: hourly.weathercode[i], isDay: !hourly.is_day || hourly.is_day[i] !== 0 }))
+    .filter((h) => h.time.startsWith(day) && h.code != null);
+  const daylight = hours.filter((h) => h.isDay);
+  const codes = (daylight.length ? daylight : hours).map((h) => h.code); // no daylight at all: polar night
+  if (codes.length === 0) return fallback;
+
+  const storm = codes.filter((c) => c >= 95);
+  if (storm.length) return Math.max(...storm);
+  const wet = codes.filter((c) => c >= 51);
+  if (wet.length >= codes.length / 4) return predominantCode(wet);
+  return predominantCode(codes.filter((c) => c < 51));
+}
+
 function renderAll({ data, airQuality, name, country, lat, lon }) {
   const cur = data.current;
   const daily = data.daily;
@@ -1143,7 +1174,7 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   dailyList.innerHTML = daily.time.map((day, i) => {
     const d = new Date(day + 'T00:00:00');
     const dayLabel = i === 0 ? t('today') : d.toLocaleDateString(t('locale'), { weekday: 'short' });
-    const [dIcon, dDesc] = wx(daily.weathercode[i]);
+    const [dIcon, dDesc] = wx(dailyCodeFor(day, hourly, daily.weathercode[i]));
     const left = ((daily.temperature_2m_min[i] - weekMinT) / weekRange) * 100;
     const width = ((daily.temperature_2m_max[i] - daily.temperature_2m_min[i]) / weekRange) * 100;
     return `

@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.4.14] - 2026-12-10
+
+### Changed
+- The 7-day forecast shows the weather that predominates during daylight instead of the most severe of the day, so an hour of fog at dawn no longer marks the whole day. Thunderstorms always show, and rain or snow do when they last at least a quarter of the daylight hours
+
 ## [1.4.13] - 2026-12-10
 
 ### Changed
