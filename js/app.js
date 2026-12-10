@@ -65,40 +65,63 @@ const ROBOT_FALLBACK_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0
 const ROBOT_FALLBACK_SRC = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(ROBOT_FALLBACK_SVG)}`;
 const ROBOT_TIMEOUT_MS = 4000;
 
-// 🌫️ renders as a flat gray texture square on Apple/Noto (no pictogram), which
-// looks like a broken image next to the other emoji — drawn as an inline SVG instead.
-const FOG_ICON = '<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" style="vertical-align:-0.3em" fill="none" stroke="#c5cdd9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13a4.5 4.5 0 0 1 .6-8.9A5.5 5.5 0 0 1 18 6.5 3.5 3.5 0 0 1 17.5 13"/><line x1="3" y1="17" x2="21" y2="17"/><line x1="6" y1="21" x2="18" y2="21"/></svg>';
+// Weather icons: one hand-drawn line set instead of emoji, whose look (and
+// size) depends on the OS. The cloud is filled with the panel color so it
+// hides whatever is drawn before it (the sun or moon peeking out behind).
+const CLOUD = '<path d="M7 18a4 4 0 0 1-.5-7.97 5.5 5.5 0 0 1 10.6-.98A4.5 4.5 0 0 1 17 18Z" fill="var(--panel)" stroke="#c5cdd9"/>';
+const HIGH_CLOUD = `<g transform="translate(0 -3.5)">${CLOUD}</g>`; // leaves room for rain, snow... below
+const SUN_BEHIND = '<g stroke="var(--amber)"><circle cx="16.5" cy="7.5" r="3.2"/><path d="M16.5 1.2v1.3M21 3l-.9.9M22.8 7.5h-1.3M21 12l-.9-.9M12 3l.9.9"/></g>';
+const RAIN_STROKE = 'stroke="var(--cool)"';
 
-// `night` replaces `icon` after dark, for the ones that show a sun.
+const WEATHER_ICONS = {
+  sun: '<g stroke="var(--amber)"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></g>',
+  moon: '<path d="M19.5 14.2A8 8 0 1 1 9.8 4.5a6.3 6.3 0 0 0 9.7 9.7Z" stroke="#b9cdea"/>',
+  partlyDay: `${SUN_BEHIND}<g transform="translate(-.5 2)">${CLOUD}</g>`,
+  partlyNight: `<path transform="translate(10.5 -.8) scale(.58)" d="M19.5 14.2A8 8 0 1 1 9.8 4.5a6.3 6.3 0 0 0 9.7 9.7Z" stroke="#b9cdea" stroke-width="2.7"/><g transform="translate(-.5 2)">${CLOUD}</g>`,
+  cloud: CLOUD,
+  fog: `${HIGH_CLOUD}<path d="M4 18h16M7 21.5h10" stroke="#8b98ad"/>`,
+  drizzle: `${HIGH_CLOUD}<path d="M8.5 18v1M12 20.5v1M15.5 18v1" ${RAIN_STROKE}/>`,
+  rain: `${HIGH_CLOUD}<path d="M8.8 17.8l-1.3 3.7M12.8 17.8l-1.3 3.7M16.8 17.8l-1.3 3.7" ${RAIN_STROKE}/>`,
+  showers: `<g transform="translate(0 -.4)">${SUN_BEHIND}</g>${HIGH_CLOUD}<path d="M9.8 17.8l-1.3 3.7M14.8 17.8l-1.3 3.7" ${RAIN_STROKE}/>`,
+  snow: `${HIGH_CLOUD}<path d="M8 18.2h.01M12 18.2h.01M16 18.2h.01M10 21.5h.01M14 21.5h.01" stroke="#e3edf7" stroke-width="2.4"/>`,
+  storm: `${HIGH_CLOUD}<path d="M12.8 12.5l-2.8 4.5h4l-2.8 4.8" stroke="var(--amber)"/>`,
+  unknown: '<path d="M14 13.8V5a2 2 0 0 0-4 0v8.8a4.2 4.2 0 1 0 4 0ZM12 9v8" stroke="#c5cdd9"/>',
+};
+
+function weatherIcon(name) {
+  return `<svg class="wx-icon" data-icon="${name}" viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${WEATHER_ICONS[name]}</svg>`;
+}
+
+// Names from WEATHER_ICONS. `night` replaces `icon` after dark, for the ones that show a sun.
 const WEATHER = {
-  0: { icon: '☀️', night: '🌙', en: 'Clear sky', es: 'Despejado' },
-  1: { icon: '🌤️', night: '🌙', en: 'Mostly clear', es: 'Mayormente despejado' },
-  2: { icon: '⛅', night: '☁️', en: 'Partly cloudy', es: 'Parcialmente nublado' },
-  3: { icon: '☁️', en: 'Cloudy', es: 'Nublado' },
-  45: { icon: FOG_ICON, en: 'Fog', es: 'Niebla' },
-  48: { icon: FOG_ICON, en: 'Freezing fog', es: 'Niebla helada' },
-  51: { icon: '🌦️', night: '🌧️', en: 'Light drizzle', es: 'Llovizna ligera' },
-  53: { icon: '🌦️', night: '🌧️', en: 'Drizzle', es: 'Llovizna' },
-  55: { icon: '🌧️', en: 'Heavy drizzle', es: 'Llovizna intensa' },
-  56: { icon: '🌧️', en: 'Freezing drizzle', es: 'Llovizna helada' },
-  57: { icon: '🌧️', en: 'Heavy freezing drizzle', es: 'Llovizna helada intensa' },
-  61: { icon: '🌧️', en: 'Light rain', es: 'Lluvia ligera' },
-  63: { icon: '🌧️', en: 'Rain', es: 'Lluvia' },
-  65: { icon: '🌧️', en: 'Heavy rain', es: 'Lluvia intensa' },
-  66: { icon: '🌧️', en: 'Freezing rain', es: 'Lluvia helada' },
-  67: { icon: '🌧️', en: 'Heavy freezing rain', es: 'Lluvia helada intensa' },
-  71: { icon: '🌨️', en: 'Light snow', es: 'Nevada ligera' },
-  73: { icon: '🌨️', en: 'Snow', es: 'Nevada' },
-  75: { icon: '❄️', en: 'Heavy snow', es: 'Nevada intensa' },
-  77: { icon: '❄️', en: 'Snow grains', es: 'Granos de nieve' },
-  80: { icon: '🌦️', night: '🌧️', en: 'Light showers', es: 'Chubascos ligeros' },
-  81: { icon: '🌧️', en: 'Showers', es: 'Chubascos' },
-  82: { icon: '⛈️', en: 'Violent showers', es: 'Chubascos violentos' },
-  85: { icon: '🌨️', en: 'Snow showers', es: 'Chubascos de nieve' },
-  86: { icon: '❄️', en: 'Heavy snow showers', es: 'Chubascos de nieve intensos' },
-  95: { icon: '⛈️', en: 'Thunderstorm', es: 'Tormenta' },
-  96: { icon: '⛈️', en: 'Thunderstorm with hail', es: 'Tormenta con granizo' },
-  99: { icon: '⛈️', en: 'Severe thunderstorm with hail', es: 'Tormenta fuerte con granizo' },
+  0: { icon: 'sun', night: 'moon', en: 'Clear sky', es: 'Despejado' },
+  1: { icon: 'sun', night: 'moon', en: 'Mostly clear', es: 'Mayormente despejado' },
+  2: { icon: 'partlyDay', night: 'partlyNight', en: 'Partly cloudy', es: 'Parcialmente nublado' },
+  3: { icon: 'cloud', en: 'Cloudy', es: 'Nublado' },
+  45: { icon: 'fog', en: 'Fog', es: 'Niebla' },
+  48: { icon: 'fog', en: 'Freezing fog', es: 'Niebla helada' },
+  51: { icon: 'drizzle', en: 'Light drizzle', es: 'Llovizna ligera' },
+  53: { icon: 'drizzle', en: 'Drizzle', es: 'Llovizna' },
+  55: { icon: 'drizzle', en: 'Heavy drizzle', es: 'Llovizna intensa' },
+  56: { icon: 'drizzle', en: 'Freezing drizzle', es: 'Llovizna helada' },
+  57: { icon: 'drizzle', en: 'Heavy freezing drizzle', es: 'Llovizna helada intensa' },
+  61: { icon: 'rain', en: 'Light rain', es: 'Lluvia ligera' },
+  63: { icon: 'rain', en: 'Rain', es: 'Lluvia' },
+  65: { icon: 'rain', en: 'Heavy rain', es: 'Lluvia intensa' },
+  66: { icon: 'rain', en: 'Freezing rain', es: 'Lluvia helada' },
+  67: { icon: 'rain', en: 'Heavy freezing rain', es: 'Lluvia helada intensa' },
+  71: { icon: 'snow', en: 'Light snow', es: 'Nevada ligera' },
+  73: { icon: 'snow', en: 'Snow', es: 'Nevada' },
+  75: { icon: 'snow', en: 'Heavy snow', es: 'Nevada intensa' },
+  77: { icon: 'snow', en: 'Snow grains', es: 'Granos de nieve' },
+  80: { icon: 'showers', night: 'rain', en: 'Light showers', es: 'Chubascos ligeros' },
+  81: { icon: 'rain', en: 'Showers', es: 'Chubascos' },
+  82: { icon: 'rain', en: 'Violent showers', es: 'Chubascos violentos' },
+  85: { icon: 'snow', en: 'Snow showers', es: 'Chubascos de nieve' },
+  86: { icon: 'snow', en: 'Heavy snow showers', es: 'Chubascos de nieve intensos' },
+  95: { icon: 'storm', en: 'Thunderstorm', es: 'Tormenta' },
+  96: { icon: 'storm', en: 'Thunderstorm with hail', es: 'Tormenta con granizo' },
+  99: { icon: 'storm', en: 'Severe thunderstorm with hail', es: 'Tormenta fuerte con granizo' },
 };
 
 const STRINGS = {
@@ -215,8 +238,8 @@ const STRINGS = {
 function t(key) { return STRINGS[lang][key]; }
 
 function wx(code, isDay = true) {
-  const w = WEATHER[code] || { icon: '🌡️', en: 'Variable', es: 'Variable' };
-  return [(!isDay && w.night) || w.icon, w[lang]];
+  const w = WEATHER[code] || { icon: 'unknown', en: 'Variable', es: 'Variable' };
+  return [weatherIcon((!isDay && w.night) || w.icon), w[lang]];
 }
 
 // European AQI bands per Open-Meteo's docs (0-20 Good ... 100+ Extremely Poor).
@@ -1098,12 +1121,12 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   hourlyScroll.innerHTML = hoursSlice.map((time, i) => {
     const d = new Date(time);
     const timeLabel = i === 0 ? t('now') : d.toLocaleTimeString(t('locale'), { hour: '2-digit' });
-    const [hIcon] = wx(codes[i], isDay[i] !== 0);
+    const [hIcon, hDesc] = wx(codes[i], isDay[i] !== 0);
     const pct = ((temps[i] - minT) / range) * 100;
     return `
       <div class="hour-col">
         <div class="h-time">${timeLabel}</div>
-        <div class="h-icon">${hIcon}</div>
+        <div class="h-icon" role="img" aria-label="${hDesc}">${hIcon}</div>
         <div class="h-precip">${precipProbs[i] > 0 ? precipProbs[i] + '%' : ''}</div>
         <div class="h-bar"><div class="fill" style="height:${Math.max(pct,8)}%"></div></div>
         <div class="h-temp">${fmtTemp(temps[i])}</div>
@@ -1120,18 +1143,18 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   dailyList.innerHTML = daily.time.map((day, i) => {
     const d = new Date(day + 'T00:00:00');
     const dayLabel = i === 0 ? t('today') : d.toLocaleDateString(t('locale'), { weekday: 'short' });
-    const [dIcon] = wx(daily.weathercode[i]);
+    const [dIcon, dDesc] = wx(daily.weathercode[i]);
     const left = ((daily.temperature_2m_min[i] - weekMinT) / weekRange) * 100;
     const width = ((daily.temperature_2m_max[i] - daily.temperature_2m_min[i]) / weekRange) * 100;
     return `
       <div class="day-row">
         <div class="d-name">${dayLabel}</div>
-        <div class="d-icon">${dIcon}</div>
+        <div class="d-icon" role="img" aria-label="${dDesc}">${dIcon}</div>
         <div class="d-precip">${daily.precipitation_probability_max[i] > 0 ? daily.precipitation_probability_max[i] + '%' : ''}</div>
         <div class="d-range">
           <span class="d-min">${fmtTemp(daily.temperature_2m_min[i])}</span>
           <div class="bar-track"><div class="bar-fill" style="left:${left}%; width:${Math.max(width,6)}%"></div></div>
-          <span>${fmtTemp(daily.temperature_2m_max[i])}</span>
+          <span class="d-max">${fmtTemp(daily.temperature_2m_max[i])}</span>
         </div>
       </div>
     `;

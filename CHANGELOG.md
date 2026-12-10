@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.4.13] - 2026-12-10
+
+### Changed
+- Weather icons are now a single line-drawn set instead of a mix of system emoji and one custom fog icon
+
+### Fixed
+- Icons, temperatures and bars in the 7-day forecast didn't line up between rows
+
 ## [1.4.12] - 2026-12-10
 
 ### Fixed

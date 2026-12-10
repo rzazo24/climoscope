@@ -65,6 +65,21 @@ test('the hourly strip shows a moon instead of a sun at night', async () => {
   const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
   await waitFor(() => elements.hourlyScroll.innerHTML.includes('hour-col'));
 
-  assert.equal(elements.hourlyScroll.innerHTML.split('☀️').length - 1, 10);
-  assert.equal(elements.hourlyScroll.innerHTML.split('🌙').length - 1, 14);
+  assert.equal(elements.hourlyScroll.innerHTML.split('data-icon="sun"').length - 1, 10);
+  assert.equal(elements.hourlyScroll.innerHTML.split('data-icon="moon"').length - 1, 14);
+});
+
+test('every weather code renders an icon from the set, by day and by night', async () => {
+  const codes = [0, 1, 2, 3, 45, 48, 51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 71, 73, 75, 77, 80, 81, 82, 85, 86, 95, 96, 99, 1234];
+  for (const isDay of [1, 0]) {
+    for (const code of codes) {
+      const res = makeWeatherResponse();
+      res.hourly.weathercode = res.hourly.time.map(() => code);
+      res.hourly.is_day = res.hourly.time.map(() => isDay);
+      const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+      await waitFor(() => elements.hourlyScroll.innerHTML.includes('hour-col'));
+      assert.match(elements.hourlyScroll.innerHTML, /<svg class="wx-icon"/);
+      assert.doesNotMatch(elements.hourlyScroll.innerHTML, /undefined/, `code ${code}, is_day ${isDay}`);
+    }
+  }
 });
