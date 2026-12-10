@@ -500,6 +500,14 @@ input#cityInput::placeholder { color: var(--text-dim); }
   justify-content: center;
 }
 
+/* ---------- Weather icons ---------- */
+.wx-icon {
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto;
+}
+
 /* ---------- Hourly strip ---------- */
 .section-title {
   font-size: 0.7rem;
@@ -530,7 +538,6 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .hour-col .h-icon {
-  font-size: 1.1rem;
   margin-bottom: 8px;
 }
 
@@ -584,7 +591,6 @@ input#cityInput::placeholder { color: var(--text-dim); }
 .day-row:last-child { border-bottom: none; }
 
 .day-row .d-name { color: var(--text-dim); }
-.day-row .d-icon { text-align: center; font-size: 1rem; }
 .day-row .d-precip { text-align: center; font-size: 0.72rem; color: var(--cool); }
 
 .day-row .d-range {
@@ -594,6 +600,10 @@ input#cityInput::placeholder { color: var(--text-dim); }
   justify-content: flex-end;
 }
 
+/* Every row is its own grid, so columns only line up between rows if their
+   width doesn't depend on the text: 4ch fits "-10°" and "100°". */
+.d-range .d-min,
+.d-range .d-max { width: 4ch; text-align: right; }
 .d-range .d-min { color: var(--text-dim); }
 
 .bar-track {
@@ -666,9 +676,16 @@ footer .version { margin-top: 6px; font-size: 0.65rem; opacity: 0.7; }
   /* iOS Safari auto-zooms on focus if an input's font-size is under 16px */
   input#cityInput { font-size: 16px; }
   .toggle-btn { padding: 0 10px; }
-  .day-row { grid-template-columns: 62px 1fr 26px auto; gap: 8px; font-size: 0.8rem; }
+  .day-row { grid-template-columns: 44px 1fr 26px auto; gap: 8px; font-size: 0.8rem; }
   .d-range { gap: 6px; }
   .bar-track { width: 50px; }
   footer { font-size: 0.62rem; }
   footer .version { font-size: 0.58rem; }
+}
+
+/* Smallest phones: the fixed columns of the 7-day list need the extra room */
+@media (max-width: 350px) {
+  .panel { padding: 26px 20px; }
+  .day-row { gap: 6px; }
+  .bar-track { width: 40px; }
 }
