@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.4.15] - 2026-12-10
+
+### Added
+- Keyboard navigation: arrow keys move through the search suggestions, favorites can be opened, picked and reordered, Escape closes either list, and the focused button is clearly outlined
+
+### Fixed
+- The "new version available" banner only noticed changes in the app's code, not in its page or styles
+
 ## [1.4.14] - 2026-12-10
 
 ### Changed
