@@ -1,7 +1,6 @@
-const CACHE_NAME = 'climoscope-v2';
+const CACHE_NAME = 'climoscope-v3';
 
 const PRECACHE_URLS = [
-  './',
   './index.html',
   './css/style.css',
   './js/app.js',
@@ -33,19 +32,29 @@ self.addEventListener('activate', (event) => {
 // the latest deploy on the next load while online, and only falls back to
 // the cached copy when there's no connection. (A cache-first strategy would
 // need a CACHE_NAME bump on every app-shell change to ever show updates.)
+//
+// The page itself is always stored as index.html: its URL carries the current
+// city (?lat=&lon=&name=), so caching by URL would keep one copy per city.
+const SCOPE_PATH = new URL('./', self.location).pathname;
+
 self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin || event.request.method !== 'GET') return;
+  const { request } = event;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin || request.method !== 'GET') return;
+
+  const isPage = url.pathname === SCOPE_PATH || url.pathname === `${SCOPE_PATH}index.html`;
+  if (request.mode === 'navigate' && !isPage) return; // some other file opened directly
+  const cacheKey = isPage ? './index.html' : request;
 
   event.respondWith(
-    fetch(event.request)
+    fetch(request)
       .then((response) => {
         if (response.ok) {
           const clone = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(cacheKey, clone)));
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('./index.html')))
+      .catch(() => caches.match(cacheKey).then((cached) => cached || Response.error()))
   );
 });

@@ -78,3 +78,22 @@ test('the user cancelling the native share sheet (AbortError) does not fall back
   await new Promise((r) => setTimeout(r, 30));
   assert.equal(clipboardWrites, 0, 'the user explicitly cancelling the share sheet must not silently copy the link instead');
 });
+
+test('copying twice in a row still ends up back on the share icon', async () => {
+  const { elements } = loadApp({
+    fetchImpl: mockFetch([
+      ['v1/forecast', makeWeatherResponse()],
+      ['v1/air-quality', makeAirQualityResponse()],
+    ]),
+  });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('metric'));
+  global.navigator = { clipboard: { writeText: async () => {} } };
+
+  const btn = elements.mainPanel.querySelector('.share-btn');
+  const originalIcon = btn.innerHTML;
+  btn.click();
+  await new Promise((r) => setTimeout(r, 300));
+  btn.click();
+  await new Promise((r) => setTimeout(r, 1300));
+  assert.equal(btn.innerHTML, originalIcon);
+});

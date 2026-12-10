@@ -111,3 +111,46 @@ test('pressing Enter after selecting a city does not reload a stale suggestion l
     'Enter on a closed dropdown must not reload the last (stale) suggestion'
   );
 });
+
+// Shows Paris for "Par", then lets the test type something else.
+async function withParisSuggested() {
+  const pending = deferred();
+  pending.resolve();
+  const calls = { forecast: 0, geocode: [] };
+  const { elements } = loadApp({
+    fetchImpl: fetchWithControllableGeocoding(pending, calls, [
+      { name: 'Paris', country: 'France', latitude: 48.85, longitude: 2.35 },
+    ]),
+  });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('Madrid'));
+  elements.cityInput.value = 'Par';
+  dispatch(elements.cityInput, 'input');
+  await waitFor(() => elements.suggestions.classList.contains('open'));
+  return { elements, calls };
+}
+
+test('Enter does not pick a suggestion that belongs to the previous query', async () => {
+  const { elements, calls } = await withParisSuggested();
+  const before = calls.forecast;
+
+  elements.cityInput.value = 'London';
+  dispatch(elements.cityInput, 'input');
+  dispatch(elements.cityInput, 'keydown', { key: 'Enter' });
+  assert.equal(calls.forecast, before);
+
+  elements.cityInput.value = 'Par';
+  dispatch(elements.cityInput, 'keydown', { key: 'Enter' });
+  assert.equal(calls.forecast, before + 1, 'Enter must still pick a suggestion for the current query');
+});
+
+test('picking a suggestion cancels the search still waiting on the debounce', async () => {
+  const { elements, calls } = await withParisSuggested();
+
+  elements.cityInput.value = 'Pari';
+  dispatch(elements.cityInput, 'input');
+  elements.suggestions.querySelector('.suggestion-item').click();
+  await new Promise((r) => setTimeout(r, 450));
+
+  assert.equal(calls.geocode.length, 1);
+  assert.equal(elements.suggestions.classList.contains('open'), false);
+});
