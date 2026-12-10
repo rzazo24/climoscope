@@ -4,7 +4,7 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
-## [Unreleased]
+## [1.4.11] - 2026-12-10
 
 ### Fixed
 - The weather on screen is now refreshed in the background once it's over 15 minutes old (while the app is visible, or on returning to it) — an installed PWA could keep showing yesterday's weather next to today's clock
