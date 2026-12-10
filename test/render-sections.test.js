@@ -57,3 +57,14 @@ test('an unknown timezone in the forecast falls back to the device clock instead
   assert.match(elements.mainPanel.innerHTML, /Madrid/); // updateClock's throw didn't abort renderAll
   assert.match(elements.clockNow.textContent, /·/); // "HH:MM · D Mon" fallback format
 });
+
+test('the hourly strip shows a moon instead of a sun at night', async () => {
+  const res = makeWeatherResponse();
+  res.hourly.weathercode = res.hourly.time.map(() => 0);
+  res.hourly.is_day = res.hourly.time.map((_, i) => (i >= 8 && i < 18 ? 1 : 0));
+  const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+  await waitFor(() => elements.hourlyScroll.innerHTML.includes('hour-col'));
+
+  assert.equal(elements.hourlyScroll.innerHTML.split('☀️').length - 1, 10);
+  assert.equal(elements.hourlyScroll.innerHTML.split('🌙').length - 1, 14);
+});

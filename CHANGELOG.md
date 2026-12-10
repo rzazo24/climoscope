@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.4.12] - 2026-12-10
+
+### Fixed
+- Pressing Enter before the new search results arrived loaded a city from the previous search
+- The suggestions list could reopen after picking a city if another search was still pending
+- The hourly strip showed sun icons at night
+- Copying the share link twice in a row left the checkmark stuck on the button
+- Escape stopped closing the detail modals after clicking on their text
+- The service worker stored a copy of the page for every city opened; it now keeps just one
+
 ## [1.4.11] - 2026-12-10
 
 ### Fixed

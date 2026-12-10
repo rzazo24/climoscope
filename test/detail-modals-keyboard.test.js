@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { loadApp, waitFor, dispatch } = require('./dom-stub.js');
+const { loadApp, waitFor } = require('./dom-stub.js');
 const { mockFetch } = require('./mock-fetch.js');
 const { makeWeatherResponse, makeAirQualityResponse } = require('./fixtures.js');
 
@@ -23,7 +23,7 @@ test('the air quality detail is a real <button>, openable with a click and closa
   assert.equal(elements.aqiModal.style.display, 'flex', 'clicking the metric should open the modal');
   assert.equal(elements.aqiModalClose._focused, true, 'opening the modal should move focus into it (the close button)');
 
-  dispatch(elements.aqiModal, 'keydown', { key: 'Escape' });
+  document.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(elements.aqiModal.style.display, 'none', 'Escape should close the modal');
   assert.equal(trigger._focused, true, 'closing should return focus to whatever opened the modal');
 });
@@ -40,7 +40,7 @@ test('the precipitation detail is a real <button>, openable with a click and clo
   assert.equal(elements.precipModal.style.display, 'flex', 'clicking the metric should open the modal');
   assert.equal(elements.precipModalClose._focused, true, 'opening the modal should move focus into it (the close button)');
 
-  dispatch(elements.precipModal, 'keydown', { key: 'Escape' });
+  document.dispatchEvent({ type: 'keydown', key: 'Escape' });
   assert.equal(elements.precipModal.style.display, 'none', 'Escape should close the modal');
   assert.equal(trigger._focused, true, 'closing should return focus to whatever opened the modal');
 });

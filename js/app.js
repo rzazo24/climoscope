@@ -38,6 +38,7 @@ let lastData = null; // cache of last fetched raw data for unit re-render
 let favoriteCities = loadFavorites();
 let searchDebounce = null;
 let searchRequestId = 0; // guards against out-of-order autocomplete responses
+let suggestionsQuery = ''; // the query the suggestions on screen belong to
 let weatherRequestId = 0; // guards against out-of-order weather responses (and geolocation/reverse-geocoding ones)
 
 const WEATHER_MAX_AGE_MS = 15 * 60 * 1000; // older than this, the weather on screen is refreshed in the background
@@ -68,15 +69,16 @@ const ROBOT_TIMEOUT_MS = 4000;
 // looks like a broken image next to the other emoji — drawn as an inline SVG instead.
 const FOG_ICON = '<svg viewBox="0 0 24 24" width="1.3em" height="1.3em" style="vertical-align:-0.3em" fill="none" stroke="#c5cdd9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 13a4.5 4.5 0 0 1 .6-8.9A5.5 5.5 0 0 1 18 6.5 3.5 3.5 0 0 1 17.5 13"/><line x1="3" y1="17" x2="21" y2="17"/><line x1="6" y1="21" x2="18" y2="21"/></svg>';
 
+// `night` replaces `icon` after dark, for the ones that show a sun.
 const WEATHER = {
-  0: { icon: '☀️', en: 'Clear sky', es: 'Despejado' },
-  1: { icon: '🌤️', en: 'Mostly clear', es: 'Mayormente despejado' },
-  2: { icon: '⛅', en: 'Partly cloudy', es: 'Parcialmente nublado' },
+  0: { icon: '☀️', night: '🌙', en: 'Clear sky', es: 'Despejado' },
+  1: { icon: '🌤️', night: '🌙', en: 'Mostly clear', es: 'Mayormente despejado' },
+  2: { icon: '⛅', night: '☁️', en: 'Partly cloudy', es: 'Parcialmente nublado' },
   3: { icon: '☁️', en: 'Cloudy', es: 'Nublado' },
   45: { icon: FOG_ICON, en: 'Fog', es: 'Niebla' },
   48: { icon: FOG_ICON, en: 'Freezing fog', es: 'Niebla helada' },
-  51: { icon: '🌦️', en: 'Light drizzle', es: 'Llovizna ligera' },
-  53: { icon: '🌦️', en: 'Drizzle', es: 'Llovizna' },
+  51: { icon: '🌦️', night: '🌧️', en: 'Light drizzle', es: 'Llovizna ligera' },
+  53: { icon: '🌦️', night: '🌧️', en: 'Drizzle', es: 'Llovizna' },
   55: { icon: '🌧️', en: 'Heavy drizzle', es: 'Llovizna intensa' },
   56: { icon: '🌧️', en: 'Freezing drizzle', es: 'Llovizna helada' },
   57: { icon: '🌧️', en: 'Heavy freezing drizzle', es: 'Llovizna helada intensa' },
@@ -89,7 +91,7 @@ const WEATHER = {
   73: { icon: '🌨️', en: 'Snow', es: 'Nevada' },
   75: { icon: '❄️', en: 'Heavy snow', es: 'Nevada intensa' },
   77: { icon: '❄️', en: 'Snow grains', es: 'Granos de nieve' },
-  80: { icon: '🌦️', en: 'Light showers', es: 'Chubascos ligeros' },
+  80: { icon: '🌦️', night: '🌧️', en: 'Light showers', es: 'Chubascos ligeros' },
   81: { icon: '🌧️', en: 'Showers', es: 'Chubascos' },
   82: { icon: '⛈️', en: 'Violent showers', es: 'Chubascos violentos' },
   85: { icon: '🌨️', en: 'Snow showers', es: 'Chubascos de nieve' },
@@ -212,9 +214,9 @@ const STRINGS = {
 
 function t(key) { return STRINGS[lang][key]; }
 
-function wx(code) {
+function wx(code, isDay = true) {
   const w = WEATHER[code] || { icon: '🌡️', en: 'Variable', es: 'Variable' };
-  return [w.icon, w[lang]];
+  return [(!isDay && w.night) || w.icon, w[lang]];
 }
 
 // European AQI bands per Open-Meteo's docs (0-20 Good ... 100+ Extremely Poor).
@@ -374,21 +376,29 @@ function setRandomRobot() {
 }
 
 // ---------- Geocoding autocomplete ----------
+// Also drops any search still pending, which would otherwise reopen the list.
+function closeSuggestions() {
+  clearTimeout(searchDebounce);
+  searchRequestId++;
+  suggestionsEl.classList.remove('open');
+  suggestionsEl.innerHTML = '';
+}
+
 cityInput.addEventListener('input', () => {
   setFavoritesMenuOpen(false);
   clearTimeout(searchDebounce);
   const q = cityInput.value.trim();
   if (q.length < 2) {
-    searchRequestId++; // discard any suggestions request still in flight
-    suggestionsEl.classList.remove('open');
-    suggestionsEl.innerHTML = '';
+    closeSuggestions();
     return;
   }
   searchDebounce = setTimeout(() => fetchSuggestions(q), 350);
 });
 
 cityInput.addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && suggestionsEl.classList.contains('open')) {
+  // While a new search is pending the list still shows the previous query's
+  // results: Enter must not pick one of those.
+  if (e.key === 'Enter' && suggestionsEl.classList.contains('open') && suggestionsQuery === cityInput.value.trim()) {
     const first = suggestionsEl.querySelector('.suggestion-item:not(.empty)');
     if (first) first.click();
   }
@@ -396,8 +406,7 @@ cityInput.addEventListener('keydown', (e) => {
 
 document.addEventListener('click', (e) => {
   if (!suggestionsEl.contains(e.target) && e.target !== cityInput) {
-    suggestionsEl.classList.remove('open');
-    suggestionsEl.innerHTML = '';
+    closeSuggestions();
   }
   if (!favoritesMenu.contains(e.target) && !favoritesBtn.contains(e.target)) {
     setFavoritesMenuOpen(false);
@@ -465,6 +474,8 @@ async function fetchSuggestions(q) {
     if (requestId !== searchRequestId) return; // a newer keystroke already superseded this request
     if (!res.ok) throw new Error(`Geocoding API responded ${res.status}`);
     const data = await res.json();
+    if (requestId !== searchRequestId) return; // superseded while reading the body
+    suggestionsQuery = q;
     renderSuggestions(data.results || []);
   } catch (e) {
     if (requestId !== searchRequestId) return;
@@ -490,8 +501,7 @@ function renderSuggestions(results) {
   suggestionsEl.querySelectorAll('.suggestion-item').forEach(item => {
     item.addEventListener('click', () => {
       const { lat, lon, name, country } = item.dataset;
-      suggestionsEl.classList.remove('open');
-      suggestionsEl.innerHTML = '';
+      closeSuggestions();
       cityInput.value = '';
       loadWeather(parseFloat(lat), parseFloat(lon), name, country);
     });
@@ -652,14 +662,12 @@ precipModal.addEventListener('click', (e) => {
   if (e.target === precipModal) setPrecipModalOpen(false);
 });
 
-// Escape closes whichever modal has focus. Relies on setAqiModalOpen(true)/
-// setPrecipModalOpen(true) moving focus inside the modal on open, so a
-// keydown there bubbles up to this listener.
-aqiModal.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') setAqiModalOpen(false);
-});
-precipModal.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') setPrecipModalOpen(false);
+// On document rather than on each modal: clicking the modal's text moves focus
+// to <body>, and a keydown there never reaches the modal.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (aqiModal.style.display === 'flex') setAqiModalOpen(false);
+  if (precipModal.style.display === 'flex') setPrecipModalOpen(false);
 });
 
 function fmtPollutant(v) {
@@ -734,7 +742,7 @@ function openPrecipModal() {
 }
 
 favoritesBtn.addEventListener('click', () => {
-  suggestionsEl.classList.remove('open');
+  closeSuggestions();
   setFavoritesMenuOpen(!favoritesMenu.classList.contains('open'));
 });
 
@@ -789,9 +797,8 @@ function getSharedCityFromUrl() {
 function copyShareUrlToClipboard(btn, shareUrl) {
   if (!(navigator.clipboard && navigator.clipboard.writeText)) return;
   navigator.clipboard.writeText(shareUrl).then(() => {
-    const original = btn.innerHTML;
     btn.innerHTML = CHECK_SVG;
-    setTimeout(() => { btn.innerHTML = original; }, 1200);
+    setTimeout(() => { btn.innerHTML = SHARE_SVG; }, 1200);
   }).catch(() => {});
 }
 
@@ -899,7 +906,7 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `&current=temperature_2m,weathercode,is_day,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,apparent_temperature` +
-      `&hourly=temperature_2m,weathercode,precipitation_probability,uv_index` +
+      `&hourly=temperature_2m,weathercode,precipitation_probability,uv_index,is_day` +
       `&daily=temperature_2m_max,temperature_2m_min,weathercode,sunrise,sunset,precipitation_probability_max,` +
       `precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours` +
       `&timezone=auto&forecast_days=7`;
@@ -982,7 +989,7 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   const cur = data.current;
   const daily = data.daily;
   const hourly = data.hourly;
-  const [icon, desc] = wx(cur.weathercode);
+  const [, desc] = wx(cur.weathercode);
 
   setSky(cur.weathercode, cur.is_day !== 0);
   updateClock(data.timezone);
@@ -1081,6 +1088,7 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   const hoursSlice = hourly.time.slice(startIdx, startIdx + 24);
   const temps = hourly.temperature_2m.slice(startIdx, startIdx + 24);
   const codes = hourly.weathercode.slice(startIdx, startIdx + 24);
+  const isDay = (hourly.is_day || []).slice(startIdx, startIdx + 24);
   const precipProbs = hourly.precipitation_probability.slice(startIdx, startIdx + 24);
 
   const maxT = Math.max(...temps);
@@ -1090,7 +1098,7 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   hourlyScroll.innerHTML = hoursSlice.map((time, i) => {
     const d = new Date(time);
     const timeLabel = i === 0 ? t('now') : d.toLocaleTimeString(t('locale'), { hour: '2-digit' });
-    const [hIcon] = wx(codes[i]);
+    const [hIcon] = wx(codes[i], isDay[i] !== 0);
     const pct = ((temps[i] - minT) / range) * 100;
     return `
       <div class="hour-col">
