@@ -154,3 +154,29 @@ test('picking a suggestion cancels the search still waiting on the debounce', as
   assert.equal(calls.geocode.length, 1);
   assert.equal(elements.suggestions.classList.contains('open'), false);
 });
+
+test('the arrow keys highlight a suggestion and Enter picks it', async () => {
+  const pending = deferred();
+  pending.resolve();
+  const { elements } = loadApp({
+    fetchImpl: fetchWithControllableGeocoding(pending, { forecast: 0, geocode: [] }, [
+      { name: 'Paris', country: 'France', latitude: 48.85, longitude: 2.35 },
+      { name: 'Parma', country: 'Italy', latitude: 44.8, longitude: 10.33 },
+    ]),
+  });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('Madrid'));
+  elements.cityInput.value = 'Par';
+  dispatch(elements.cityInput, 'input');
+  await waitFor(() => elements.suggestions.classList.contains('open'));
+  assert.equal(elements.cityInput.getAttribute('aria-expanded'), 'true');
+
+  dispatch(elements.cityInput, 'keydown', { key: 'ArrowDown' });
+  assert.equal(elements.cityInput.getAttribute('aria-activedescendant'), 'suggestion-0');
+  dispatch(elements.cityInput, 'keydown', { key: 'ArrowDown' });
+  dispatch(elements.cityInput, 'keydown', { key: 'Enter' });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('Parma'));
+
+  assert.match(elements.mainPanel.innerHTML, /Parma/);
+  assert.equal(elements.cityInput.getAttribute('aria-expanded'), 'false');
+  assert.equal(elements.cityInput.getAttribute('aria-activedescendant'), null);
+});

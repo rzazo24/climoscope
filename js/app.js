@@ -38,6 +38,7 @@ let lastData = null; // cache of last fetched raw data for unit re-render
 let favoriteCities = loadFavorites();
 let searchDebounce = null;
 let searchRequestId = 0; // guards against out-of-order autocomplete responses
+let activeSuggestion = -1; // index highlighted with the arrow keys, -1 if none
 let suggestionsQuery = ''; // the query the suggestions on screen belong to
 let weatherRequestId = 0; // guards against out-of-order weather responses (and geolocation/reverse-geocoding ones)
 
@@ -127,6 +128,7 @@ const WEATHER = {
 const STRINGS = {
   en: {
     placeholder: 'Search city...',
+    searchAria: 'Search city',
     startMessage: 'Search a city to start',
     loading: 'Loading...',
     weatherError: 'Could not load the weather. Check your connection and try again.',
@@ -181,6 +183,7 @@ const STRINGS = {
   },
   es: {
     placeholder: 'Buscar ciudad...',
+    searchAria: 'Buscar ciudad',
     startMessage: 'Busca una ciudad para empezar',
     loading: 'Cargando...',
     weatherError: 'No se pudo cargar el clima. Revisa tu conexión e inténtalo de nuevo.',
@@ -405,11 +408,33 @@ function closeSuggestions() {
   searchRequestId++;
   suggestionsEl.classList.remove('open');
   suggestionsEl.innerHTML = '';
+  cityInput.setAttribute('aria-expanded', 'false');
+  setActiveSuggestion(-1);
+}
+
+function openSuggestions(html) {
+  suggestionsEl.innerHTML = html;
+  suggestionsEl.classList.add('open');
+  cityInput.setAttribute('aria-expanded', 'true');
+  setActiveSuggestion(-1);
+}
+
+// Focus stays in the input while the arrows move the highlight;
+// aria-activedescendant is what tells screen readers where it is.
+function setActiveSuggestion(index) {
+  activeSuggestion = index;
+  suggestionsEl.querySelectorAll('.suggestion-item:not(.empty)').forEach((item, i) => {
+    item.classList.toggle('active', i === index);
+    item.setAttribute('aria-selected', String(i === index));
+  });
+  if (index >= 0) cityInput.setAttribute('aria-activedescendant', `suggestion-${index}`);
+  else cityInput.removeAttribute('aria-activedescendant');
 }
 
 cityInput.addEventListener('input', () => {
   setFavoritesMenuOpen(false);
   clearTimeout(searchDebounce);
+  setActiveSuggestion(-1);
   const q = cityInput.value.trim();
   if (q.length < 2) {
     closeSuggestions();
@@ -419,11 +444,21 @@ cityInput.addEventListener('input', () => {
 });
 
 cityInput.addEventListener('keydown', (e) => {
-  // While a new search is pending the list still shows the previous query's
-  // results: Enter must not pick one of those.
-  if (e.key === 'Enter' && suggestionsEl.classList.contains('open') && suggestionsQuery === cityInput.value.trim()) {
-    const first = suggestionsEl.querySelector('.suggestion-item:not(.empty)');
-    if (first) first.click();
+  if (!suggestionsEl.classList.contains('open')) return;
+  const items = suggestionsEl.querySelectorAll('.suggestion-item:not(.empty)');
+  if (items.length === 0) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault(); // would move the text cursor
+    setActiveSuggestion((activeSuggestion + 1) % items.length);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    setActiveSuggestion(activeSuggestion <= 0 ? items.length - 1 : activeSuggestion - 1);
+  } else if (e.key === 'Enter') {
+    // Without a highlighted one, Enter picks the first. But while a new search
+    // is pending the list still shows the previous query's results: not those.
+    if (activeSuggestion >= 0) items[activeSuggestion].click();
+    else if (suggestionsQuery === cityInput.value.trim()) items[0].click();
   }
 });
 
@@ -509,17 +544,15 @@ async function fetchSuggestions(q) {
 
 function renderSuggestions(results) {
   if (results.length === 0) {
-    suggestionsEl.innerHTML = `<div class="suggestion-item empty">${t('noResults')}</div>`;
-    suggestionsEl.classList.add('open');
+    openSuggestions(`<div class="suggestion-item empty" role="option" aria-disabled="true">${t('noResults')}</div>`);
     return;
   }
-  suggestionsEl.innerHTML = results.map(r => `
-    <div class="suggestion-item" data-lat="${r.latitude}" data-lon="${r.longitude}" data-name="${escapeHtml(r.name)}" data-country="${escapeHtml(r.country || '')}">
+  openSuggestions(results.map((r, i) => `
+    <div class="suggestion-item" id="suggestion-${i}" role="option" aria-selected="false" data-lat="${r.latitude}" data-lon="${r.longitude}" data-name="${escapeHtml(r.name)}" data-country="${escapeHtml(r.country || '')}">
       <span>${escapeHtml(r.name)}${r.admin1 ? ', ' + escapeHtml(r.admin1) : ''}</span>
       <span class="sub">${escapeHtml(r.country || '')}</span>
     </div>
-  `).join('');
-  suggestionsEl.classList.add('open');
+  `).join(''));
 
   suggestionsEl.querySelectorAll('.suggestion-item').forEach(item => {
     item.addEventListener('click', () => {
@@ -532,8 +565,7 @@ function renderSuggestions(results) {
 }
 
 function renderSuggestionsError() {
-  suggestionsEl.innerHTML = `<div class="suggestion-item empty">${t('searchError')}</div>`;
-  suggestionsEl.classList.add('open');
+  openSuggestions(`<div class="suggestion-item empty" role="option" aria-disabled="true">${t('searchError')}</div>`);
 }
 
 // ---------- Favorite cities (persisted in localStorage) ----------
@@ -581,6 +613,11 @@ function moveFavorite(index, direction) {
   favoriteCities.splice(newIndex, 0, item);
   saveFavorites();
   renderFavorites();
+  // The render replaced the button just pressed: keep focus on the same city,
+  // so it can be moved several places in a row (or back, at either end).
+  const buttons = Array.from(favoritesMenu.children[newIndex].querySelectorAll('.reorder-btn'));
+  const same = buttons.find((b) => b.dataset.dir === String(direction));
+  (same.disabled ? buttons.find((b) => b !== same) : same).focus();
 }
 
 function renderFavorites() {
@@ -593,10 +630,10 @@ function renderFavorites() {
 
   favoritesMenu.innerHTML = favoriteCities.map((c, i) => `
     <div class="suggestion-item" data-lat="${c.lat}" data-lon="${c.lon}" data-name="${escapeHtml(c.name)}" data-country="${escapeHtml(c.country || '')}">
-      <span class="fav-item-info">
+      <button type="button" class="fav-item-info">
         <span>${escapeHtml(c.name)}</span>
         <span class="sub">${escapeHtml(c.country || '')}</span>
-      </span>
+      </button>
       <span class="fav-item-actions">
         <button class="reorder-btn" data-dir="-1" aria-label="${t('moveUp')}"${i === 0 ? ' disabled' : ''}>${CHEVRON_UP_SVG}</button>
         <button class="reorder-btn" data-dir="1" aria-label="${t('moveDown')}"${i === favoriteCities.length - 1 ? ' disabled' : ''}>${CHEVRON_DOWN_SVG}</button>
@@ -607,6 +644,7 @@ function renderFavorites() {
     item.addEventListener('click', () => {
       const { lat, lon, name, country } = item.dataset;
       setFavoritesMenuOpen(false);
+      favoritesBtn.focus(); // the focused item is now hidden
       loadWeather(parseFloat(lat), parseFloat(lon), name, country);
     });
   });
@@ -688,7 +726,23 @@ precipModal.addEventListener('click', (e) => {
 // On document rather than on each modal: clicking the modal's text moves focus
 // to <body>, and a keydown there never reaches the modal.
 document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab') {
+    // The close button is the only control in a modal: don't let Tab wander
+    // off to the page behind it.
+    const closeBtn = aqiModal.style.display === 'flex' ? aqiModalClose
+      : precipModal.style.display === 'flex' ? precipModalClose : null;
+    if (closeBtn) {
+      e.preventDefault();
+      closeBtn.focus();
+    }
+    return;
+  }
   if (e.key !== 'Escape') return;
+  if (suggestionsEl.classList.contains('open')) closeSuggestions();
+  if (favoritesMenu.classList.contains('open')) {
+    setFavoritesMenuOpen(false);
+    favoritesBtn.focus();
+  }
   if (aqiModal.style.display === 'flex') setAqiModalOpen(false);
   if (precipModal.style.display === 'flex') setPrecipModalOpen(false);
 });
@@ -764,9 +818,14 @@ function openPrecipModal() {
   setPrecipModalOpen(true);
 }
 
-favoritesBtn.addEventListener('click', () => {
+favoritesBtn.addEventListener('click', (e) => {
   closeSuggestions();
-  setFavoritesMenuOpen(!favoritesMenu.classList.contains('open'));
+  const open = !favoritesMenu.classList.contains('open');
+  setFavoritesMenuOpen(open);
+  // detail is 0 when the click came from the keyboard. The menu isn't next to
+  // its button in the tab order, so go straight to the first city.
+  const first = favoritesMenu.querySelector('.fav-item-info');
+  if (open && e.detail === 0 && first) first.focus();
 });
 
 // ---------- Last viewed city (persisted in localStorage, used as the start-up city) ----------
@@ -897,6 +956,8 @@ function applyStaticText() {
   unitToggle.setAttribute('aria-label', t('unitAria'));
   unitToggle.setAttribute('aria-pressed', String(unit === 'F'));
   cityInput.placeholder = t('placeholder');
+  cityInput.setAttribute('aria-label', t('searchAria'));
+  suggestionsEl.setAttribute('aria-label', t('searchAria'));
   geoBtn.setAttribute('aria-label', t('geoAria'));
   document.querySelector('#hourlyPanel .section-title').textContent = t('hoursTitle');
   document.querySelector('#dailyPanel .section-title').textContent = t('daysTitle');
@@ -1237,21 +1298,24 @@ updateBannerBtn.addEventListener('click', () => {
 // The service worker is network-first, so the app shell already refreshes
 // itself on the network on every load — a new sw.js version is NOT what
 // signals "there's an update", since sw.js itself rarely changes. What the
-// user actually needs to know is that js/app.js changed on the server (true
-// for virtually every real update) while this tab has been sitting open with
-// the OLD code still running in memory. Detect that directly by comparing
-// its ETag against what was live when the page loaded, instead of relying on
-// service-worker versioning.
-let appJsEtag = null;
+// user actually needs to know is that the page, its styles or its code changed
+// on the server while this tab has been sitting open with the OLD ones. Detect
+// that directly by comparing their ETags against what was live when the page
+// loaded, instead of relying on service-worker versioning.
+const APP_FILES = ['./', 'css/style.css', 'js/app.js'];
+let appVersion = null; // ETags of APP_FILES when the page loaded
 
 async function checkForAppUpdate() {
   try {
-    const res = await fetch('js/app.js', { cache: 'no-store' });
-    const etag = res.headers.get('etag') || res.headers.get('last-modified');
-    if (!etag) return;
-    if (appJsEtag === null) {
-      appJsEtag = etag;
-    } else if (etag !== appJsEtag) {
+    // HEAD: only the headers are needed, and the service worker ignores it, so
+    // the answer never comes from its cache.
+    const responses = await Promise.all(APP_FILES.map((file) => fetch(file, { method: 'HEAD', cache: 'no-store' })));
+    const etags = responses.map((res) => res.ok && (res.headers.get('etag') || res.headers.get('last-modified')));
+    if (!etags.every(Boolean)) return;
+    const version = etags.join(' ');
+    if (appVersion === null) {
+      appVersion = version;
+    } else if (version !== appVersion) {
       showUpdateBanner();
     }
   } catch (e) {
