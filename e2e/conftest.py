@@ -99,8 +99,10 @@ def app(browser, base_url):
     contexts = []
 
     def open_app(locale='en-US', storage=None, path='', **options):
+        # No service worker: in WebKit, the requests of a page it controls skip
+        # Playwright's routing, and would reach the real APIs instead of the fakes.
         context = browser.new_context(viewport={'width': 390, 'height': 844}, locale=locale,
-                                      timezone_id='Europe/Madrid', **options)
+                                      timezone_id='Europe/Madrid', service_workers='block', **options)
         contexts.append(context)
         apis = FakeApis(base_url)
         context.route('**/*', apis)
