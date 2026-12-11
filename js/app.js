@@ -1171,6 +1171,60 @@ function currentHourIdxFor(times, tz) {
   return Math.max(0, times.findIndex((t) => new Date(t) >= new Date()));
 }
 
+// Temperature line and rain-probability bars under the hourly columns. Its
+// x positions follow the columns' fixed width and gap in style.css
+// (.hour-col 52px + 4px): change both together.
+const HOUR_PITCH = 56;
+const CHART = { height: 86, lineTop: 18, lineBottom: 44, rainBottom: 70, rainMax: 14, rainLabel: 83 };
+
+function hourlyChart(temps, precipProbs) {
+  const n = temps.length;
+  if (n === 0) return '';
+  const width = HOUR_PITCH * n - 4;
+  const x = (i) => HOUR_PITCH * i + 26;
+  const max = Math.max(...temps);
+  const min = Math.min(...temps);
+  const range = Math.max(max - min, 1); // flat day: line in the middle, not divided by 0
+  const flat = max === min;
+  const y = (temp) => flat
+    ? (CHART.lineTop + CHART.lineBottom) / 2
+    : CHART.lineBottom - ((temp - min) / range) * (CHART.lineBottom - CHART.lineTop);
+  const points = temps.map((temp, i) => [x(i), Number(y(temp).toFixed(1))]);
+
+  // Smooth curve with flat tangents at each point, so it never overshoots
+  // above the warmest hour or below the coldest.
+  const path = points.map(([px, py], i) => {
+    if (i === 0) return `M${px} ${py}`;
+    const [qx, qy] = points[i - 1];
+    const mid = (qx + px) / 2;
+    return `C${mid} ${qy} ${mid} ${py} ${px} ${py}`;
+  }).join(' ');
+
+  const rain = precipProbs.map((p, i) => {
+    if (!(p > 0)) return '';
+    const h = Math.max(2, (p / 100) * CHART.rainMax);
+    return `<rect class="chart-rain" x="${x(i) - 10}" y="${(CHART.rainBottom - h).toFixed(1)}" width="20" height="${h.toFixed(1)}" rx="2"/>` +
+      `<text class="chart-precip" x="${x(i)}" y="${CHART.rainLabel}">${p}%</text>`;
+  }).join('');
+
+  const dots = points.map(([px, py], i) =>
+    `<circle class="chart-dot${i === 0 ? ' now' : ''}" cx="${px}" cy="${py}" r="${i === 0 ? 3.5 : 2.5}"/>` +
+    `<text class="chart-temp" x="${px}" y="${py - 8}">${fmtTemp(temps[i])}</text>`).join('');
+
+  return `
+    <svg class="hourly-chart" width="${width}" height="${CHART.height}" viewBox="0 0 ${width} ${CHART.height}" aria-hidden="true">
+      <defs>
+        <linearGradient id="tempGradient" gradientUnits="userSpaceOnUse" x1="0" y1="${CHART.lineBottom}" x2="0" y2="${CHART.lineTop}">
+          <stop offset="0" stop-color="var(--cool)"/>
+          <stop offset="1" stop-color="var(--amber)"/>
+        </linearGradient>
+      </defs>
+      ${rain}
+      <path class="chart-line" d="${path}"/>
+      ${dots}
+    </svg>`;
+}
+
 // Most repeated icon in a list of weather codes, as its most repeated code.
 // Ties go to the higher (more severe) code.
 function predominantCode(codes) {
@@ -1318,25 +1372,21 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
   const isDay = (hourly.is_day || []).slice(startIdx, startIdx + 24);
   const precipProbs = hourly.precipitation_probability.slice(startIdx, startIdx + 24);
 
-  const maxT = Math.max(...temps);
-  const minT = Math.min(...temps);
-  const range = Math.max(maxT - minT, 1);
-
-  hourlyScroll.innerHTML = hoursSlice.map((time, i) => {
+  const cols = hoursSlice.map((time, i) => {
     const d = new Date(time);
     const timeLabel = i === 0 ? t('now') : d.toLocaleTimeString(t('locale'), { hour: '2-digit' });
     const [hIcon, hDesc] = wx(codes[i], isDay[i] !== 0);
-    const pct = ((temps[i] - minT) / range) * 100;
+    // Temperature and chance of rain are drawn in the chart below, which screen
+    // readers skip: the hidden copy here keeps them in the column they belong to.
     return `
       <div class="hour-col">
         <div class="h-time">${timeLabel}</div>
         <div class="h-icon" role="img" aria-label="${hDesc}">${hIcon}</div>
-        <div class="h-precip">${precipProbs[i] > 0 ? precipProbs[i] + '%' : ''}</div>
-        <div class="h-bar"><div class="fill" style="height:${Math.max(pct,8)}%"></div></div>
-        <div class="h-temp">${fmtTemp(temps[i])}</div>
+        <span class="sr-only">${fmtTemp(temps[i])}${precipProbs[i] > 0 ? `, ${precipProbs[i]}%` : ''}</span>
       </div>
     `;
   }).join('');
+  hourlyScroll.innerHTML = `<div class="hourly-track"><div class="hourly-cols">${cols}</div>${hourlyChart(temps, precipProbs)}</div>`;
   hourlyPanel.style.display = 'block';
 
   // Daily 7-day. A forecast saved on an earlier day (offline) starts with days
