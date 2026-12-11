@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.5.0] - 2026-12-12
+
+### Added
+- Offline mode: if the weather can't be loaded, the app shows the last forecast it downloaded for that place, with a note saying when it was updated, and replaces it as soon as the connection is back
+
+### Changed
+- The fonts are served from the app itself instead of Google Fonts: Google no longer receives visitors' IP addresses, and the fonts also work offline
+
 ## [1.4.15] - 2026-12-10
 
 ### Added

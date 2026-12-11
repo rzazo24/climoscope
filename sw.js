@@ -1,4 +1,4 @@
-const CACHE_NAME = 'climoscope-v3';
+const CACHE_NAME = 'climoscope-v4';
 
 const PRECACHE_URLS = [
   './index.html',
@@ -7,6 +7,10 @@ const PRECACHE_URLS = [
   './manifest.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
+  './fonts/Fraunces-Latin.woff',
+  './fonts/IBMPlexMono-Regular.woff',
+  './fonts/IBMPlexMono-Medium.woff',
+  './fonts/IBMPlexMono-SemiBold.woff',
 ];
 
 self.addEventListener('install', (event) => {
