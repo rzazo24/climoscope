@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.6.1] - 2026-12-12
+
+### Changed
+- On a first visit the app starts in Spanish if the device prefers it; a language picked with the button still wins
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

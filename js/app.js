@@ -964,14 +964,18 @@ function saveUnit() {
 }
 
 // ---------- Language preference (persisted in localStorage) ----------
+// The saved choice if there is one; on a first visit, Spanish when the device
+// prefers it, English otherwise.
 function loadLang() {
   try {
     const raw = localStorage.getItem(LANG_KEY);
-    return raw === 'es' ? 'es' : 'en';
+    if (raw === 'es' || raw === 'en') return raw;
   } catch (e) {
     console.warn('Could not read language preference from localStorage', e);
-    return 'en';
   }
+  const nav = typeof navigator !== 'undefined' ? navigator : {};
+  const preferred = (nav.languages && nav.languages[0]) || nav.language || '';
+  return preferred.toLowerCase().startsWith('es') ? 'es' : 'en';
 }
 
 function saveLang() {
