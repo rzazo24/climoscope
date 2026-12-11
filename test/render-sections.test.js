@@ -108,3 +108,16 @@ test('a day with the same temperature every hour draws a flat line', async () =>
   assert.equal(new Set(ys).size, 1);
   assert.doesNotMatch(elements.hourlyScroll.innerHTML, /NaN|Infinity/);
 });
+
+test('the space for rain bars is only kept when rain is possible', async () => {
+  const heightFor = async (probs) => {
+    const res = makeWeatherResponse();
+    res.hourly.precipitation_probability = res.hourly.time.map(probs);
+    const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+    await waitFor(() => elements.hourlyScroll.innerHTML.includes('hourly-chart'));
+    return Number(elements.hourlyScroll.innerHTML.match(/<svg class="hourly-chart" width="\d+" height="(\d+)"/)[1]);
+  };
+  const dry = await heightFor(() => 0);
+  const wet = await heightFor((_, i) => (i === 20 ? 5 : 0));
+  assert.ok(dry < wet, `dry ${dry}, wet ${wet}`);
+});

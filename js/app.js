@@ -1175,11 +1175,13 @@ function currentHourIdxFor(times, tz) {
 // x positions follow the columns' fixed width and gap in style.css
 // (.hour-col 52px + 4px): change both together.
 const HOUR_PITCH = 56;
-const CHART = { height: 86, lineTop: 18, lineBottom: 44, rainBottom: 70, rainMax: 14, rainLabel: 83 };
+const CHART = { height: 86, dryHeight: 52, lineTop: 18, lineBottom: 44, rainBottom: 70, rainMax: 14, rainLabel: 83 };
 
 function hourlyChart(temps, precipProbs) {
   const n = temps.length;
   if (n === 0) return '';
+  // The space for the rain bars is only kept when rain is possible at some hour.
+  const height = precipProbs.some((p) => p > 0) ? CHART.height : CHART.dryHeight;
   const width = HOUR_PITCH * n - 4;
   const x = (i) => HOUR_PITCH * i + 26;
   const max = Math.max(...temps);
@@ -1212,7 +1214,7 @@ function hourlyChart(temps, precipProbs) {
     `<text class="chart-temp" x="${px}" y="${py - 8}">${fmtTemp(temps[i])}</text>`).join('');
 
   return `
-    <svg class="hourly-chart" width="${width}" height="${CHART.height}" viewBox="0 0 ${width} ${CHART.height}" aria-hidden="true">
+    <svg class="hourly-chart" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
       <defs>
         <linearGradient id="tempGradient" gradientUnits="userSpaceOnUse" x1="0" y1="${CHART.lineBottom}" x2="0" y2="${CHART.lineTop}">
           <stop offset="0" stop-color="var(--cool)"/>
