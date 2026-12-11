@@ -134,6 +134,12 @@ const STRINGS = {
     startMessage: 'Search a city to start',
     loading: 'Loading...',
     offlineNote: 'Offline · last updated: {when}',
+    rainFrom: 'Rain expected around {time}',
+    rainUntil: 'Rain stopping around {time}',
+    rainAll: 'Rain for the next 2 hours',
+    snowFrom: 'Snow expected around {time}',
+    snowUntil: 'Snow stopping around {time}',
+    snowAll: 'Snow for the next 2 hours',
     weatherError: 'Could not load the weather. Check your connection and try again.',
     noResults: 'No results',
     searchError: 'Could not search. Check your connection.',
@@ -190,6 +196,12 @@ const STRINGS = {
     startMessage: 'Busca una ciudad para empezar',
     loading: 'Cargando...',
     offlineNote: 'Sin conexión · última actualización: {when}',
+    rainFrom: 'Lluvia hacia las {time}',
+    rainUntil: 'Dejará de llover hacia las {time}',
+    rainAll: 'Lluvia durante las próximas 2 horas',
+    snowFrom: 'Nieve hacia las {time}',
+    snowUntil: 'Dejará de nevar hacia las {time}',
+    snowAll: 'Nieve durante las próximas 2 horas',
     weatherError: 'No se pudo cargar el clima. Revisa tu conexión e inténtalo de nuevo.',
     noResults: 'Sin resultados',
     searchError: 'No se pudo buscar. Revisa tu conexión.',
@@ -1024,6 +1036,7 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `&current=temperature_2m,weathercode,is_day,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,apparent_temperature` +
       `&hourly=temperature_2m,weathercode,precipitation_probability,uv_index,is_day` +
+      `&minutely_15=precipitation,snowfall&past_minutely_15=1&forecast_minutely_15=12` +
       `&daily=temperature_2m_max,temperature_2m_min,weathercode,sunrise,sunset,precipitation_probability_max,` +
       `precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours` +
       `&timezone=auto&forecast_days=7`;
@@ -1096,6 +1109,50 @@ function refreshWeatherIfStale() {
 // timezone. Reconstruct "now" as the city would format it instead, and match
 // that string directly; fall back to the old device-time comparison if the
 // timezone is missing/invalid.
+// "Now" in the city's timezone as Open-Meteo writes it ("2024-07-01T20:15"),
+// with the minutes rounded down to `stepMinutes`.
+function cityNowKey(tz, stepMinutes) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+  }).formatToParts(new Date());
+  const g = (type) => parts.find((p) => p.type === type).value;
+  const minute = String(Math.floor(Number(g('minute')) / stepMinutes) * stepMinutes).padStart(2, '0');
+  return `${g('year')}-${g('month')}-${g('day')}T${g('hour')}:${minute}`;
+}
+
+// Precipitation in the next 2 hours, from Open-Meteo's 15-minute data. Each
+// value is the total of the 15 minutes BEFORE its time. In most of Spain these
+// values are interpolated from the hourly forecast, so the message gives an
+// approximate time ("around 14:30"), never "in 20 minutes". Returns { text, snow },
+// or null when it stays
+// dry, or when the data doesn't cover the next 2 hours (e.g. an old offline copy).
+const WET_MM = 0.1; // per 15 minutes; below this it's a few drops
+function rainNowcast(minutely, tz) {
+  if (!minutely || !minutely.time || !minutely.precipitation) return null;
+  let now;
+  try { now = cityNowKey(tz, 15); } catch (e) { return null; }
+  const i = minutely.time.indexOf(now);
+  if (i < 0) return null;
+  const next = [];
+  for (let j = i + 1; j <= i + 8; j++) { // the 8 quarters of an hour from now on
+    if (j >= minutely.time.length || minutely.precipitation[j] == null) return null;
+    next.push({ end: minutely.time[j], mm: minutely.precipitation[j], snow: (minutely.snowfall || [])[j] > 0 });
+  }
+  const wet = next.map((q) => q.mm >= WET_MM);
+  if (!wet.includes(true)) return null;
+
+  const snow = next.some((q, k) => wet[k] && q.snow);
+  const fmt = (date) => date.toLocaleTimeString(t('locale'), { hour: '2-digit', minute: '2-digit' });
+  const say = (key, date) => ({ snow, text: t((snow ? 'snow' : 'rain') + key).replace('{time}', date ? fmt(date) : '') });
+  if (wet[0]) {
+    const dry = wet.indexOf(false);
+    return dry < 0 ? say('All') : say('Until', new Date(next[dry - 1].end));
+  }
+  const start = new Date(new Date(next[wet.indexOf(true)].end).getTime() - 15 * 60 * 1000);
+  return say('From', start);
+}
+
 function currentHourIdxFor(times, tz) {
   try {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -1160,6 +1217,11 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
   const uvIndex = hourly.uv_index ? hourly.uv_index[currentHourIdx] : null;
   const aqi = airQuality ? aqiInfo(airQuality.european_aqi) : null;
 
+  const nowcast = rainNowcast(data.minutely_15, data.timezone);
+  const nowcastLine = nowcast
+    ? `<div class="nowcast" role="status">${weatherIcon(nowcast.snow ? 'snow' : 'rain')}<span>${escapeHtml(nowcast.text)}</span></div>`
+    : '';
+
   const offlineNote = offline
     ? `<div class="offline-note" role="status">${escapeHtml(t('offlineNote').replace('{when}', formatUpdatedAt(loadedAt)))}</div>`
     : '';
@@ -1179,6 +1241,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
         <div class="desc">${desc}</div>
       </div>
     </div>
+    ${nowcastLine}
     <div class="metrics">
       <div class="metric">
         <div class="val">${fmtTemp(cur.apparent_temperature)}</div>
