@@ -29,6 +29,8 @@ const precipModalClose = document.getElementById('precipModalClose');
 
 const FAVORITES_KEY = 'climoscope:favorites';
 const LAST_CITY_KEY = 'climoscope:lastCity';
+const LAST_WEATHER_KEY = 'climoscope:lastWeather'; // last forecast downloaded, shown when offline
+const OFFLINE_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000; // the forecast covers 7 days; past 5 the next 24 hours run out
 const UNIT_KEY = 'climoscope:unit';
 const LANG_KEY = 'climoscope:lang';
 
@@ -131,6 +133,7 @@ const STRINGS = {
     searchAria: 'Search city',
     startMessage: 'Search a city to start',
     loading: 'Loading...',
+    offlineNote: 'Offline · last updated: {when}',
     weatherError: 'Could not load the weather. Check your connection and try again.',
     noResults: 'No results',
     searchError: 'Could not search. Check your connection.',
@@ -186,6 +189,7 @@ const STRINGS = {
     searchAria: 'Buscar ciudad',
     startMessage: 'Busca una ciudad para empezar',
     loading: 'Cargando...',
+    offlineNote: 'Sin conexión · última actualización: {when}',
     weatherError: 'No se pudo cargar el clima. Revisa tu conexión e inténtalo de nuevo.',
     noResults: 'Sin resultados',
     searchError: 'No se pudo buscar. Revisa tu conexión.',
@@ -849,6 +853,35 @@ function saveLastCity(name, country, lat, lon) {
   }
 }
 
+// ---------- Last forecast (persisted, so the app still shows something offline) ----------
+function saveLastWeather({ data, airQuality, name, country, lat, lon, loadedAt }) {
+  try {
+    localStorage.setItem(LAST_WEATHER_KEY, JSON.stringify({ data, airQuality, name, country, lat, lon, loadedAt }));
+  } catch (e) {
+    console.warn('Could not save the forecast to localStorage', e); // e.g. storage full: offline mode just won't work
+  }
+}
+
+// Only for the same place (lat/lon match exactly: geolocation is rounded, so
+// it repeats) and while the forecast still covers the next hours.
+function loadLastWeather(lat, lon) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(LAST_WEATHER_KEY));
+    if (!saved || !saved.data || saved.lat !== lat || saved.lon !== lon) return null;
+    if (!(Date.now() - saved.loadedAt < OFFLINE_MAX_AGE_MS)) return null;
+    return saved;
+  } catch (e) {
+    return null;
+  }
+}
+
+function formatUpdatedAt(timestamp) {
+  const d = new Date(timestamp);
+  const sameDay = d.toDateString() === new Date().toDateString();
+  const time = d.toLocaleTimeString(t('locale'), { hour: '2-digit', minute: '2-digit' });
+  return sameDay ? time : `${d.toLocaleDateString(t('locale'), { weekday: 'short', day: 'numeric', month: 'short' })}, ${time}`;
+}
+
 // ---------- Share city via URL ----------
 function cityUrlParams(name, country, lat, lon) {
   const params = new URLSearchParams();
@@ -1021,6 +1054,7 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
     const airQuality = airData && !airData.error && airData.current ? airData.current : null;
 
     lastData = { data, airQuality, name, country, lat, lon, requestId, loadedAt: Date.now() };
+    saveLastWeather(lastData);
     if (!background) {
       saveLastCity(name, country, lat, lon);
       updateUrlForCity(name, country, lat, lon);
@@ -1033,6 +1067,13 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
       lastData.requestId = requestId; // still the city on screen: lets refreshWeatherIfStale try again
       return;
     }
+    const saved = loadLastWeather(lat, lon);
+    if (saved) {
+      // Keeps the saved name: a geolocation that failed now names the place "My location".
+      lastData = { ...saved, requestId, offline: true };
+      renderAll(lastData);
+      return;
+    }
     mainPanel.innerHTML = `<div class="status-line error">${t('weatherError')}</div>`;
   }
 }
@@ -1043,7 +1084,7 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
 // on screen), and this must not take its place.
 function refreshWeatherIfStale() {
   if (!lastData || lastData.requestId !== weatherRequestId) return;
-  if (Date.now() - lastData.loadedAt < WEATHER_MAX_AGE_MS) return;
+  if (!lastData.offline && Date.now() - lastData.loadedAt < WEATHER_MAX_AGE_MS) return;
   const { lat, lon, name, country } = lastData;
   loadWeather(lat, lon, name, country, { background: true });
 }
@@ -1100,7 +1141,7 @@ function dailyCodeFor(day, hourly, fallback) {
   return predominantCode(codes.filter((c) => c < 51));
 }
 
-function renderAll({ data, airQuality, name, country, lat, lon }) {
+function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedAt }) {
   const cur = data.current;
   const daily = data.daily;
   const hourly = data.hourly;
@@ -1119,7 +1160,11 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   const uvIndex = hourly.uv_index ? hourly.uv_index[currentHourIdx] : null;
   const aqi = airQuality ? aqiInfo(airQuality.european_aqi) : null;
 
-  mainPanel.innerHTML = `
+  const offlineNote = offline
+    ? `<div class="offline-note" role="status">${escapeHtml(t('offlineNote').replace('{when}', formatUpdatedAt(loadedAt)))}</div>`
+    : '';
+
+  mainPanel.innerHTML = `${offlineNote}
     <div class="primary">
       <div class="place">
         <span class="place-name-row">
@@ -1227,26 +1272,34 @@ function renderAll({ data, airQuality, name, country, lat, lon }) {
   }).join('');
   hourlyPanel.style.display = 'block';
 
-  // Daily 7-day
-  const weekMaxT = Math.max(...daily.temperature_2m_max);
-  const weekMinT = Math.min(...daily.temperature_2m_min);
+  // Daily 7-day. A forecast saved on an earlier day (offline) starts with days
+  // already gone: skip them, so the first row is always today.
+  const today = (hourly.time[currentHourIdx] || '').slice(0, 10);
+  const firstDay = Math.max(0, daily.time.findIndex((day) => day >= today));
+  const days = daily.time.slice(firstDay);
+  const dayMax = daily.temperature_2m_max.slice(firstDay);
+  const dayMin = daily.temperature_2m_min.slice(firstDay);
+  const dayCodes = daily.weathercode.slice(firstDay);
+  const dayPrecip = daily.precipitation_probability_max.slice(firstDay);
+  const weekMaxT = Math.max(...dayMax);
+  const weekMinT = Math.min(...dayMin);
   const weekRange = Math.max(weekMaxT - weekMinT, 1);
 
-  dailyList.innerHTML = daily.time.map((day, i) => {
+  dailyList.innerHTML = days.map((day, i) => {
     const d = new Date(day + 'T00:00:00');
     const dayLabel = i === 0 ? t('today') : d.toLocaleDateString(t('locale'), { weekday: 'short' });
-    const [dIcon, dDesc] = wx(dailyCodeFor(day, hourly, daily.weathercode[i]));
-    const left = ((daily.temperature_2m_min[i] - weekMinT) / weekRange) * 100;
-    const width = ((daily.temperature_2m_max[i] - daily.temperature_2m_min[i]) / weekRange) * 100;
+    const [dIcon, dDesc] = wx(dailyCodeFor(day, hourly, dayCodes[i]));
+    const left = ((dayMin[i] - weekMinT) / weekRange) * 100;
+    const width = ((dayMax[i] - dayMin[i]) / weekRange) * 100;
     return `
       <div class="day-row">
         <div class="d-name">${dayLabel}</div>
         <div class="d-icon" role="img" aria-label="${dDesc}">${dIcon}</div>
-        <div class="d-precip">${daily.precipitation_probability_max[i] > 0 ? daily.precipitation_probability_max[i] + '%' : ''}</div>
+        <div class="d-precip">${dayPrecip[i] > 0 ? dayPrecip[i] + '%' : ''}</div>
         <div class="d-range">
-          <span class="d-min">${fmtTemp(daily.temperature_2m_min[i])}</span>
+          <span class="d-min">${fmtTemp(dayMin[i])}</span>
           <div class="bar-track"><div class="bar-fill" style="left:${left}%; width:${Math.max(width,6)}%"></div></div>
-          <span class="d-max">${fmtTemp(daily.temperature_2m_max[i])}</span>
+          <span class="d-max">${fmtTemp(dayMax[i])}</span>
         </div>
       </div>
     `;
@@ -1322,6 +1375,9 @@ async function checkForAppUpdate() {
     // offline or blocked — silently skip this check, try again next time
   }
 }
+
+// Back online: replace the saved forecast straight away instead of waiting for the next 30 s tick.
+window.addEventListener('online', refreshWeatherIfStale);
 
 checkForAppUpdate();
 setInterval(checkForAppUpdate, 5 * 60 * 1000);

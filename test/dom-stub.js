@@ -154,8 +154,10 @@ function loadApp({ fetchImpl, localStorageSeed = {}, urlSearch = '' } = {}) {
     visibilityState: 'visible',
   };
 
+  const windowEvents = makeElement('window');
   global.window = {
-    addEventListener() {},
+    addEventListener: windowEvents.addEventListener,
+    dispatchEvent: windowEvents.dispatchEvent,
     location: {
       pathname: '/',
       search: urlSearch,
