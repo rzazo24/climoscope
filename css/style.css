@@ -495,6 +495,19 @@ input#cityInput::placeholder { color: var(--text-dim); }
   margin-top: 6px;
 }
 
+.nowcast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: -10px 0 22px;
+  padding: 10px 14px;
+  border: 1px solid var(--panel-line);
+  border-radius: 10px;
+  color: var(--cool);
+  font-size: 0.8rem;
+}
+.nowcast .wx-icon { width: 22px; height: 22px; margin: 0; flex: none; }
+
 .metrics {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

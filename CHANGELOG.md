@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.6.0] - 2026-12-12
+
+### Added
+- Rain or snow in the next 2 hours: a line under the current weather says roughly when it will start or stop ("Rain expected around 14:30"). Only shown when it's going to rain or snow. Times are approximate: outside Central Europe and North America, Open-Meteo derives the 15-minute data from the hourly forecast
+
 ## [1.5.0] - 2026-12-12
 
 ### Added
