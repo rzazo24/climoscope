@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.7.0] - 2026-12-12
+
+### Added
+- The next-hours strip has a temperature chart: a curve with each hour's temperature over it, and bars for the chance of rain
+
 ## [1.6.1] - 2026-12-12
 
 ### Changed

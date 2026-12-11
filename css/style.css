@@ -581,17 +581,25 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .hourly-scroll {
-  display: flex;
-  gap: 4px;
   overflow-x: auto;
   padding-bottom: 4px;
+}
+
+.hourly-track {
+  width: max-content;
+}
+
+/* Their width and gap set the chart's x positions (HOUR_PITCH in app.js) */
+.hourly-cols {
+  display: flex;
+  gap: 4px;
 }
 
 .hour-col {
   flex: 0 0 auto;
   width: 52px;
   text-align: center;
-  padding: 10px 0;
+  padding: 10px 0 0;
 }
 
 .hour-col .h-time {
@@ -601,38 +609,48 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .hour-col .h-icon {
-  margin-bottom: 8px;
+  margin-bottom: 4px;
 }
 
-.hour-col .h-precip {
-  min-height: 13px;
-  font-size: 0.62rem;
-  color: var(--cool);
-  margin-bottom: 6px;
+.hourly-chart {
+  display: block;
+  overflow: visible;
 }
 
-.hour-col .h-bar {
-  width: 3px;
-  height: 40px;
-  background: var(--panel-line);
-  margin: 0 auto 8px;
-  border-radius: 2px;
-  position: relative;
+.hourly-chart .chart-line {
+  fill: none;
+  stroke: url(#tempGradient);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
 
-.hour-col .h-bar .fill {
-  position: absolute;
-  bottom: 0;
-  width: 100%;
-  background: linear-gradient(to top, var(--cool), var(--amber));
-  background-size: 100% 40px;
-  background-position: bottom;
-  border-radius: 2px;
-}
+.hourly-chart .chart-dot { fill: var(--panel); stroke: url(#tempGradient); stroke-width: 1.5; }
+.hourly-chart .chart-dot.now { fill: var(--amber); stroke: var(--amber); }
 
-.hour-col .h-temp {
-  font-size: 0.72rem;
+.hourly-chart .chart-temp {
+  fill: var(--text);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
   font-weight: 500;
+  text-anchor: middle;
+}
+
+.hourly-chart .chart-rain { fill: var(--cool); opacity: 0.45; }
+
+.hourly-chart .chart-precip {
+  fill: var(--cool);
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  text-anchor: middle;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 /* ---------- Daily list ---------- */

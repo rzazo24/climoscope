@@ -83,3 +83,41 @@ test('every weather code renders an icon from the set, by day and by night', asy
     }
   }
 });
+
+test('the hourly chart has a point and a label per hour, and bars only where rain is possible', async () => {
+  const res = makeWeatherResponse();
+  res.hourly.precipitation_probability = res.hourly.time.map((_, i) => (i === 3 ? 40 : i === 4 ? 100 : 0));
+  const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+  await waitFor(() => elements.hourlyScroll.innerHTML.includes('hourly-chart'));
+  const html = elements.hourlyScroll.innerHTML;
+
+  assert.equal((html.match(/class="chart-dot/g) || []).length, 24);
+  assert.equal((html.match(/class="chart-temp"/g) || []).length, 24);
+  assert.equal((html.match(/class="chart-rain"/g) || []).length, 2);
+  assert.match(html, /class="chart-precip" x="194" y="[\d.]+">40%<\/text>/);
+  assert.match(html, /<text class="chart-temp" x="26" y="[\d.]+">15°<\/text>/); // first hour, first column
+  assert.doesNotMatch(html, /NaN/);
+});
+
+test('a day with the same temperature every hour draws a flat line', async () => {
+  const res = makeWeatherResponse();
+  res.hourly.temperature_2m = res.hourly.time.map(() => 7);
+  const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+  await waitFor(() => elements.hourlyScroll.innerHTML.includes('hourly-chart'));
+  const ys = [...elements.hourlyScroll.innerHTML.matchAll(/class="chart-dot[^"]*" cx="[\d.]+" cy="([\d.]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ys).size, 1);
+  assert.doesNotMatch(elements.hourlyScroll.innerHTML, /NaN|Infinity/);
+});
+
+test('the space for rain bars is only kept when rain is possible', async () => {
+  const heightFor = async (probs) => {
+    const res = makeWeatherResponse();
+    res.hourly.precipitation_probability = res.hourly.time.map(probs);
+    const { elements } = loadApp({ fetchImpl: weatherFetch(res) });
+    await waitFor(() => elements.hourlyScroll.innerHTML.includes('hourly-chart'));
+    return Number(elements.hourlyScroll.innerHTML.match(/<svg class="hourly-chart" width="\d+" height="(\d+)"/)[1]);
+  };
+  const dry = await heightFor(() => 0);
+  const wet = await heightFor((_, i) => (i === 20 ? 5 : 0));
+  assert.ok(dry < wet, `dry ${dry}, wet ${wet}`);
+});
