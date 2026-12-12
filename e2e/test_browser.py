@@ -48,6 +48,18 @@ def test_compared_with_normal(app):
     expect(page.locator('.vs-normal')).to_have_text('4° sobre lo normal')
 
 
+def test_header_fits_an_iphone_width(app):
+    # 390 px is an iPhone 13; a long name and the comparison used to push the temperature out
+    page = app(locale='es-ES', path='?lat=40.4168&lon=-3.7038&name=San%20Sebasti%C3%A1n%20de%20los%20Reyes&country=Spain')
+    expect(page.locator('.vs-normal')).to_be_visible()
+    overflow = page.evaluate("""() => {
+        const panel = document.getElementById('mainPanel');
+        const limit = panel.getBoundingClientRect().right - parseFloat(getComputedStyle(panel).paddingRight);
+        return Math.max(...[...panel.querySelectorAll('.primary *')].map(e => e.getBoundingClientRect().right)) - limit;
+    }""")
+    assert overflow <= 0.5, f'{overflow:.1f} px outside the panel'
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')

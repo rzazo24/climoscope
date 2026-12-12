@@ -426,6 +426,7 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .primary .place {
+  min-width: 0; /* lets a long city name wrap instead of pushing the temperature out */
   font-family: 'Fraunces', serif;
   font-size: 1.6rem;
   font-weight: 600;
@@ -477,6 +478,8 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .primary .temp-block {
+  flex: 0 1 auto;
+  max-width: 48%;
   text-align: center;
 }
 
@@ -489,7 +492,7 @@ input#cityInput::placeholder { color: var(--text-dim); }
 
 .primary .vs-normal {
   margin-top: 6px;
-  white-space: nowrap;
+  text-wrap: balance; /* two even lines when it doesn't fit in one */
   font-size: 0.68rem;
   color: var(--text-dim);
 }
