@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.11.0] - 2026-12-12
+
+### Added
+- Sea conditions for coastal places: wave height, wave period and water temperature, from Open-Meteo's marine API. Only shown when the nearest sea data is within 15 km; approximate and not for navigation
+
 ## [1.10.0] - 2026-12-12
 
 ### Added

@@ -60,6 +60,18 @@ def test_header_fits_an_iphone_width(app):
     assert overflow <= 0.5, f'{overflow:.1f} px outside the panel'
 
 
+def test_sea_only_on_the_coast(app):
+    coast = app(locale='es-ES', path='?lat=43.32&lon=-1.98&name=Donostia&country=Spain')
+    sea = coast.locator('.sea-row')
+    expect(sea).to_contain_text('1.8 m')
+    expect(sea).to_contain_text('11 s')
+    expect(sea).to_contain_text('14°')
+    inland = app(locale='es-ES')
+    expect(inland.locator('.sun-row').first).to_be_visible()
+    inland.wait_for_timeout(300)
+    expect(inland.locator('.sea-row')).to_have_count(0)
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')

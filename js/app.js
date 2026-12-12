@@ -155,6 +155,10 @@ const STRINGS = {
     airQuality: 'Air quality',
     sunrise: 'Sunrise',
     sunset: 'Sunset',
+    waves: 'Waves',
+    wavePeriod: 'Wave period',
+    seaTemp: 'Water',
+    seaHint: 'Approximate sea conditions near the coast. Not suitable for navigation.',
     normalWarmer: '{d} above normal',
     normalColder: '{d} below normal',
     normalSame: 'Normal for the season',
@@ -230,6 +234,10 @@ const STRINGS = {
     airQuality: 'Calidad del aire',
     sunrise: 'Amanecer',
     sunset: 'Atardecer',
+    waves: 'Oleaje',
+    wavePeriod: 'Periodo',
+    seaTemp: 'Agua',
+    seaHint: 'Estado aproximado del mar cerca de la costa. No apto para navegar.',
     normalWarmer: '{d} sobre lo normal',
     normalColder: '{d} bajo lo normal',
     normalSame: 'Normal para la época',
@@ -1218,6 +1226,64 @@ function fogNotice(hourly, currentHourIdx) {
     : t('fogFrom').replace('{time}', fmtTime(hourly.time[start])).replace('{vis}', shown);
 }
 
+// ---------- Sea (coastal places only) ----------
+// From Open-Meteo's marine API. It prefers the nearest sea cell, which for an
+// inland city can be a coast far away: the sea row only shows when that cell
+// is within SEA_MAX_KM. Fetched after the weather, like the normals, and kept
+// in memory for SEA_MAX_AGE_MS. Not for navigation (Open-Meteo says so too).
+const SEA_MAX_KM = 15;
+const SEA_MAX_AGE_MS = 30 * 60 * 1000;
+const seaCache = new Map(); // "lat,lon" -> { sea: {...} | null, at }
+const seaPending = new Set();
+
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const rad = (d) => (d * Math.PI) / 180;
+  const a = Math.sin(rad(lat2 - lat1) / 2) ** 2 +
+    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(a));
+}
+
+async function fetchSea(lat, lon) {
+  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lon}` +
+    '&current=wave_height,wave_period,sea_surface_temperature&timezone=auto';
+  const { ok, data } = await fetchJson(url, SECONDARY_TIMEOUT_MS);
+  if (!ok || !data || data.error || !data.current) return null;
+  if (data.latitude == null || distanceKm(lat, lon, data.latitude, data.longitude) > SEA_MAX_KM) return null;
+  const { wave_height: waves, wave_period: period, sea_surface_temperature: water } = data.current;
+  return waves == null && water == null ? null : { waves, period, water };
+}
+
+// Saved sea conditions for the place, or null (inland, unavailable, or still
+// being fetched: once ready, the weather is drawn again if it's the same place).
+function seaFor(lat, lon) {
+  const key = `${lat},${lon}`;
+  const saved = seaCache.get(key);
+  if (saved && Date.now() - saved.at < SEA_MAX_AGE_MS) return saved.sea;
+  if (!seaPending.has(key)) {
+    seaPending.add(key);
+    fetchSea(lat, lon)
+      .then((sea) => {
+        seaCache.set(key, { sea, at: Date.now() });
+        if (sea && lastData && lastData.lat === lat && lastData.lon === lon) renderAll(lastData);
+      })
+      .catch((e) => console.warn('Sea conditions unavailable', e))
+      .finally(() => seaPending.delete(key));
+  }
+  return saved ? saved.sea : null;
+}
+
+function seaRowHtml(sea) {
+  if (!sea) return '';
+  const metric = (value, label) => (value == null ? '' : `
+      <div class="metric"><div class="val">${value}</div><div class="lbl">${label}</div></div>`);
+  return `
+    <div class="sun-row sea-row" title="${escapeHtml(t('seaHint'))}">
+      ${metric(sea.waves == null ? null : `${sea.waves.toFixed(1)} m`, t('waves'))}
+      ${metric(sea.period == null ? null : `${Math.round(sea.period)} s`, t('wavePeriod'))}
+      ${metric(sea.water == null ? null : fmtTemp(sea.water), t('seaTemp'))}
+    </div>`;
+}
+
 // ---------- Normal for the season ----------
 // "Normal" is the average high for this date ±7 days over the last 10 years,
 // from Open-Meteo's historical API (ERA5 reanalysis, ~10-25 km cells: an
@@ -1447,6 +1513,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
 
   const vsNormal = offline ? null : vsNormalText(daily.temperature_2m_max[0], normalMaxFor(lat, lon, data.timezone));
   const fog = fogNotice(hourly, currentHourIdx);
+  const sea = offline ? null : seaFor(lat, lon);
   const storm = stormNotice(hourly, currentHourIdx);
   const nowcast = rainNowcast(data.minutely_15, data.timezone);
   const notices = [
@@ -1539,6 +1606,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
         <div class="lbl">${t('sunset')}</div>
       </div>
     </div>
+    ${seaRowHtml(sea)}
   `;
   mainPanel.querySelector('.fav-btn').addEventListener('click', () => toggleFavorite(name, country, lat, lon));
   mainPanel.querySelector('.share-btn').addEventListener('click', (e) => shareCity(e.currentTarget, name, country, lat, lon));
