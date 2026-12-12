@@ -77,6 +77,12 @@ class FakeApis:
             return route.abort('internetdisconnected')
         if 'api.open-meteo.com/v1/forecast' in url:
             return reply(forecast())
+        if 'archive-api' in url:  # historical highs: 11° every day, so today's 15° is 4° warmer
+            params = dict(p.split('=') for p in url.split('?')[1].split('&'))
+            first = datetime.date.fromisoformat(params['start_date'])
+            days = (datetime.date.fromisoformat(params['end_date']) - first).days + 1
+            time = [str(first + datetime.timedelta(d)) for d in range(days)]
+            return reply({'daily': {'time': time, 'temperature_2m_max': [11] * days}})
         if 'air-quality' in url:
             return reply({'current': {'european_aqi': 25, 'us_aqi': 30}})
         if 'geocoding-api' in url:
