@@ -613,6 +613,7 @@ input#cityInput::placeholder { color: var(--text-dim); }
 }
 
 .hour-col {
+  position: relative; /* keeps its .sr-only inside the scrolling strip (see .sr-only) */
   flex: 0 0 auto;
   width: 52px;
   text-align: center;
@@ -661,12 +662,19 @@ input#cityInput::placeholder { color: var(--text-dim); }
   text-anchor: middle;
 }
 
+/* Absolute, so it needs a positioned ancestor nearby: without one it is placed
+   against the page, escapes scrolling containers and widens the whole page
+   (1.7.0-1.12.0: the page was 1368px wide and iOS shrank it to fit). */
 .sr-only {
   position: absolute;
   width: 1px;
   height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
   overflow: hidden;
   clip: rect(0 0 0 0);
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
