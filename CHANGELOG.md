@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.12.1] - 2026-12-12
+
+### Fixed
+- Since 1.7.0 the page was much wider than the screen (hidden screen-reader text in the next-hours strip escaped it), so iOS shrank the whole app to fit, most visibly in the installed app
+
 ## [1.12.0] - 2026-12-12
 
 ### Added

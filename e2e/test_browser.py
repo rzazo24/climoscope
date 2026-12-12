@@ -81,6 +81,14 @@ def test_forecast_spread(app):
     expect(page.locator('#dailyNote')).to_contain_text('40 escenarios')
 
 
+def test_page_is_not_wider_than_an_iphone(app):
+    # Wider content makes iOS shrink the whole page (it happened in 1.7.0-1.12.0)
+    page = app(locale='es-ES', path='?lat=43.32&lon=-1.98&name=Donostia&country=Spain')
+    expect(page.locator('.sea-row')).to_be_visible()
+    expect(page.locator('#dailyNote')).not_to_be_empty()
+    assert page.evaluate('document.documentElement.scrollWidth') <= 390
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')
