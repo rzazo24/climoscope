@@ -31,7 +31,7 @@ def base_url():
 
 def forecast():
     """A forecast for today and the next 6 days, in Madrid time: sunny,
-    daylight 8:00-17:59, and rain from 30 minutes from now."""
+    daylight 8:00-17:59, rain from 30 minutes from now and fog in 2 hours."""
     now = datetime.datetime.now(TZ)
     days = [str(now.date() + datetime.timedelta(d)) for d in range(7)]
     hours = [f'{d}T{h:02}:00' for d in days for h in range(24)]
@@ -45,11 +45,13 @@ def forecast():
                         wind_direction_10m=90, wind_gusts_10m=9, pressure_msl=1015, apparent_temperature=8),
         'minutely_15': dict(time=quarters, precipitation=[0, 0, 0, 0, 0.3, 0.9, 1.2, 0.4, 0, 0, 0, 0, 0, 0], snowfall=[0] * 14),
         'hourly': dict(time=hours, temperature_2m=[10 + i % 24 / 3 for i in range(n)], weathercode=[0] * n,
-                       precipitation_probability=[0] * n, uv_index=[1] * n, is_day=[int(8 <= i % 24 < 18) for i in range(n)]),
+                       precipitation_probability=[0] * n, uv_index=[1] * n, is_day=[int(8 <= i % 24 < 18) for i in range(n)],
+                       visibility=[400 if i == now.hour + 2 else 20000 for i in range(n)]),
         'daily': dict(time=days, temperature_2m_max=seven(15), temperature_2m_min=seven(5), weathercode=seven(0),
                       sunrise=[d + 'T08:20' for d in days], sunset=[d + 'T17:50' for d in days],
                       precipitation_probability_max=seven(0), precipitation_sum=seven(0), rain_sum=seven(0),
-                      showers_sum=seven(0), snowfall_sum=seven(0), precipitation_hours=seven(0)),
+                      showers_sum=seven(0), snowfall_sum=seven(0), precipitation_hours=seven(0),
+                      daylight_duration=[33150 - 25 * d for d in range(7)]),
     }
 
 
