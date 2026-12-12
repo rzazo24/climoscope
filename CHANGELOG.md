@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.10.0] - 2026-12-12
+
+### Added
+- Thunderstorm notice: when the forecast has a thunderstorm now or in the next 12 hours, a line under the current weather says roughly when, and whether hail is possible
+
 ## [1.9.1] - 2026-12-12
 
 ### Fixed
