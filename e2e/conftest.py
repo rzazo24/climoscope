@@ -89,6 +89,13 @@ class FakeApis:
             offset = 0.04 if abs(lat - 43.32) < 0.05 else 1.0
             return reply({'latitude': lat + offset, 'longitude': lon,
                           'current': {'wave_height': 1.8, 'wave_period': 11.2, 'sea_surface_temperature': 14.3}})
+        if 'ensemble-api' in url:  # 40 members that disagree more each day: ±0 today up to about ±5 on day 7
+            now = datetime.datetime.now(TZ)
+            days = [str(now.date() + datetime.timedelta(d)) for d in range(7)]
+            daily = {'time': days, 'temperature_2m_max': [15] * 7}
+            for k in range(1, 40):
+                daily[f'temperature_2m_max_member{k:02}'] = [15 + k * d * 0.05 for d in range(7)]
+            return reply({'daily': daily})
         if 'air-quality' in url:
             return reply({'current': {'european_aqi': 25, 'us_aqi': 30}})
         if 'geocoding-api' in url:

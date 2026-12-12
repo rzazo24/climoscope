@@ -9,6 +9,7 @@ const hourlyPanel = document.getElementById('hourlyPanel');
 const hourlyScroll = document.getElementById('hourlyScroll');
 const dailyPanel = document.getElementById('dailyPanel');
 const dailyList = document.getElementById('dailyList');
+const dailyNote = document.getElementById('dailyNote');
 const unitToggle = document.getElementById('unitToggle');
 const langToggle = document.getElementById('langToggle');
 const clockNow = document.getElementById('clockNow');
@@ -155,6 +156,7 @@ const STRINGS = {
     airQuality: 'Air quality',
     sunrise: 'Sunrise',
     sunset: 'Sunset',
+    spreadNote: '±: how much the high could vary, according to {n} scenarios of the ICON model',
     waves: 'Waves',
     wavePeriod: 'Wave period',
     seaTemp: 'Water',
@@ -234,6 +236,7 @@ const STRINGS = {
     airQuality: 'Calidad del aire',
     sunrise: 'Amanecer',
     sunset: 'Atardecer',
+    spreadNote: '±: cuánto puede variar la máxima, según {n} escenarios del modelo ICON',
     waves: 'Oleaje',
     wavePeriod: 'Periodo',
     seaTemp: 'Agua',
@@ -1284,6 +1287,68 @@ function seaRowHtml(sea) {
     </div>`;
 }
 
+// ---------- Forecast spread (how sure each day's high is) ----------
+// From Open-Meteo's ensemble API: the ICON model run many times with slightly
+// different starting conditions. For each day, ± is half the range between
+// the 10th and 90th percentile of the members' highs: small when they agree,
+// large when the forecast is uncertain. Fetched after the weather and kept in
+// memory for SPREAD_MAX_AGE_MS, since the ensemble only updates a few times a day.
+const SPREAD_MODEL = 'dwd_icon_seamless_eps';
+const SPREAD_MAX_AGE_MS = 3 * 60 * 60 * 1000;
+const SPREAD_MIN_SHOWN = 2; // degrees, in the unit shown: smaller is just noise
+const spreadCache = new Map(); // "lat,lon" -> { spread: { members, byDay } | null, at }
+const spreadPending = new Set();
+
+function percentile(sorted, p) {
+  const i = (sorted.length - 1) * p;
+  const lo = Math.floor(i);
+  return sorted[lo] + (sorted[Math.ceil(i)] - sorted[lo]) * (i - lo);
+}
+
+async function fetchSpread(lat, lon) {
+  const url = `https://ensemble-api.open-meteo.com/v1/ensemble?latitude=${lat}&longitude=${lon}` +
+    `&daily=temperature_2m_max&models=${SPREAD_MODEL}&timezone=auto&forecast_days=7`;
+  const { ok, data } = await fetchJson(url, 10000);
+  if (!ok || !data || data.error || !data.daily || !data.daily.time) return null;
+  // One array per member (the naming of each member's key isn't relied on:
+  // every daily array whose name starts with temperature_2m_max counts).
+  const members = Object.entries(data.daily)
+    .filter(([key, values]) => key.startsWith('temperature_2m_max') && Array.isArray(values))
+    .map(([, values]) => values);
+  if (members.length < 10) return null;
+  const byDay = {};
+  data.daily.time.forEach((day, i) => {
+    const values = members.map((m) => m[i]).filter((v) => v != null).sort((a, b) => a - b);
+    if (values.length >= 10) byDay[day] = (percentile(values, 0.9) - percentile(values, 0.1)) / 2;
+  });
+  return { members: members.length, byDay };
+}
+
+function spreadFor(lat, lon) {
+  const key = `${lat},${lon}`;
+  const saved = spreadCache.get(key);
+  if (saved && Date.now() - saved.at < SPREAD_MAX_AGE_MS) return saved.spread;
+  if (!spreadPending.has(key)) {
+    spreadPending.add(key);
+    fetchSpread(lat, lon)
+      .then((spread) => {
+        spreadCache.set(key, { spread, at: Date.now() });
+        if (spread && lastData && lastData.lat === lat && lastData.lon === lon) renderAll(lastData);
+      })
+      .catch((e) => console.warn('Forecast spread unavailable', e))
+      .finally(() => spreadPending.delete(key));
+  }
+  return saved ? saved.spread : null;
+}
+
+// "±3", or '' when the members agree (or there's no data for that day)
+function fmtSpread(spread, day) {
+  const v = spread && spread.byDay[day];
+  if (v == null) return '';
+  const shown = Math.round(unit === 'C' ? v : v * 9 / 5);
+  return shown >= SPREAD_MIN_SHOWN ? `±${shown}` : '';
+}
+
 // ---------- Normal for the season ----------
 // "Normal" is the average high for this date ±7 days over the last 10 years,
 // from Open-Meteo's historical API (ERA5 reanalysis, ~10-25 km cells: an
@@ -1657,6 +1722,10 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
   const weekMinT = Math.min(...dayMin);
   const weekRange = Math.max(weekMaxT - weekMinT, 1);
 
+  const spread = offline ? null : spreadFor(lat, lon);
+  const spreads = days.map((day) => fmtSpread(spread, day));
+  const anySpread = spreads.some(Boolean); // the ± column only exists when some day uses it, in every row (they must line up)
+
   dailyList.innerHTML = days.map((day, i) => {
     const d = new Date(day + 'T00:00:00');
     const dayLabel = i === 0 ? t('today') : d.toLocaleDateString(t('locale'), { weekday: 'short' });
@@ -1672,10 +1741,12 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
           <span class="d-min">${fmtTemp(dayMin[i])}</span>
           <div class="bar-track"><div class="bar-fill" style="left:${left}%; width:${Math.max(width,6)}%"></div></div>
           <span class="d-max">${fmtTemp(dayMax[i])}</span>
+          ${anySpread ? `<span class="d-spread">${spreads[i]}</span>` : ''}
         </div>
       </div>
     `;
   }).join('');
+  dailyNote.textContent = anySpread ? t('spreadNote').replace('{n}', spread.members) : '';
   dailyPanel.style.display = 'block';
 }
 

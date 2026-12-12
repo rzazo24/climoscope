@@ -703,6 +703,14 @@ input#cityInput::placeholder { color: var(--text-dim); }
 .d-range .d-min,
 .d-range .d-max { width: 4ch; text-align: right; }
 .d-range .d-min { color: var(--text-dim); }
+.d-range .d-spread { width: 3ch; margin-left: -4px; font-size: 0.7em; color: var(--text-dim); }
+
+.daily-note {
+  margin: 12px 0 0;
+  font-size: 0.65rem;
+  color: var(--text-dim);
+}
+.daily-note:empty { display: none; }
 
 .bar-track {
   width: 80px;
@@ -786,4 +794,5 @@ footer .version { margin-top: 6px; font-size: 0.65rem; opacity: 0.7; }
   .panel { padding: 26px 20px; }
   .day-row { gap: 6px; }
   .bar-track { width: 40px; }
+  .d-range:has(.d-spread) .bar-track { width: 26px; } /* room for the ± column */
 }

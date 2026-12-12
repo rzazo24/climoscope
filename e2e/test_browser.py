@@ -72,6 +72,15 @@ def test_sea_only_on_the_coast(app):
     expect(inland.locator('.sea-row')).to_have_count(0)
 
 
+def test_forecast_spread(app):
+    page = app(locale='es-ES')
+    spreads = page.locator('.d-spread')
+    expect(spreads).to_have_count(7)
+    expect(spreads.nth(6)).to_have_text('±5')
+    expect(spreads.first).to_have_text('')
+    expect(page.locator('#dailyNote')).to_contain_text('40 escenarios')
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')
