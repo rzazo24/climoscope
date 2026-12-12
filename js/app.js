@@ -154,6 +154,11 @@ const STRINGS = {
     airQuality: 'Air quality',
     sunrise: 'Sunrise',
     sunset: 'Sunset',
+    daylight: 'Daylight',
+    daylightTomorrow: 'tomorrow {delta}',
+    daylightSame: 'same',
+    fogNow: 'Fog: visibility {vis}',
+    fogFrom: 'Fog expected around {time}, visibility {vis}',
     now: 'Now',
     today: 'Today',
     footer: 'Data from Open-Meteo & OpenStreetMap',
@@ -216,6 +221,11 @@ const STRINGS = {
     airQuality: 'Calidad del aire',
     sunrise: 'Amanecer',
     sunset: 'Atardecer',
+    daylight: 'Luz del día',
+    daylightTomorrow: 'mañana {delta}',
+    daylightSame: 'igual',
+    fogNow: 'Niebla: visibilidad de {vis}',
+    fogFrom: 'Niebla hacia las {time}, con visibilidad de {vis}',
     now: 'Ahora',
     today: 'Hoy',
     footer: 'Datos de Open-Meteo y OpenStreetMap',
@@ -1039,10 +1049,10 @@ async function loadWeather(lat, lon, name, country, { background = false } = {})
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
       `&current=temperature_2m,weathercode,is_day,relative_humidity_2m,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,apparent_temperature` +
-      `&hourly=temperature_2m,weathercode,precipitation_probability,uv_index,is_day` +
+      `&hourly=temperature_2m,weathercode,precipitation_probability,uv_index,is_day,visibility` +
       `&minutely_15=precipitation,snowfall&past_minutely_15=1&forecast_minutely_15=12` +
       `&daily=temperature_2m_max,temperature_2m_min,weathercode,sunrise,sunset,precipitation_probability_max,` +
-      `precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours` +
+      `precipitation_sum,rain_sum,showers_sum,snowfall_sum,precipitation_hours,daylight_duration` +
       `&timezone=auto&forecast_days=7`;
     const airQualityUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}` +
       `&current=european_aqi,us_aqi,pm10,pm2_5,carbon_monoxide,nitrogen_dioxide,sulphur_dioxide,ozone,` +
@@ -1155,6 +1165,38 @@ function rainNowcast(minutely, tz) {
   }
   const start = new Date(new Date(next[wet.indexOf(true)].end).getTime() - 15 * 60 * 1000);
   return say('From', start);
+}
+
+// Fog now or in the next 6 hours: visibility under 1 km, the WMO definition of
+// fog. Null when it stays clear or the data has no visibility.
+const FOG_M = 1000;
+function fogNotice(hourly, currentHourIdx) {
+  const vis = hourly.visibility;
+  if (!vis) return null;
+  const window = [];
+  for (let i = currentHourIdx; i <= currentHourIdx + 6 && i < hourly.time.length; i++) window.push(i);
+  const start = window.find((i) => vis[i] != null && vis[i] < FOG_M);
+  if (start === undefined) return null;
+  // Lowest visibility while the fog lasts
+  let lowest = vis[start];
+  for (let i = start + 1; i < hourly.time.length && vis[i] != null && vis[i] < FOG_M; i++) lowest = Math.min(lowest, vis[i]);
+  const shown = `${Math.max(50, Math.round(lowest / 50) * 50)} m`;
+  return start === currentHourIdx
+    ? t('fogNow').replace('{vis}', shown)
+    : t('fogFrom').replace('{time}', fmtTime(hourly.time[start])).replace('{vis}', shown);
+}
+
+function fmtDuration(seconds) {
+  const minutes = Math.round(seconds / 60);
+  return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`; // short: it shares a row with sunrise and sunset
+}
+
+// "+1 min" / "−25 s": how much longer or shorter tomorrow's daylight is.
+function fmtDaylightChange(seconds) {
+  const abs = Math.abs(seconds);
+  if (abs < 1) return t('daylightSame');
+  const sign = seconds > 0 ? '+' : '−';
+  return abs >= 60 ? `${sign}${Math.round(abs / 60)} min` : `${sign}${Math.round(abs)} s`;
 }
 
 function currentHourIdxFor(times, tz) {
@@ -1277,10 +1319,23 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
   const uvIndex = hourly.uv_index ? hourly.uv_index[currentHourIdx] : null;
   const aqi = airQuality ? aqiInfo(airQuality.european_aqi) : null;
 
+  const fog = fogNotice(hourly, currentHourIdx);
   const nowcast = rainNowcast(data.minutely_15, data.timezone);
-  const nowcastLine = nowcast
-    ? `<div class="nowcast" role="status">${weatherIcon(nowcast.snow ? 'snow' : 'rain')}<span>${escapeHtml(nowcast.text)}</span></div>`
-    : '';
+  const notices = [
+    nowcast && { icon: nowcast.snow ? 'snow' : 'rain', text: nowcast.text }, // the next 2 hours: first
+    fog && { icon: 'fog', text: fog },
+  ].filter(Boolean);
+  const nowcastLine = notices
+    .map((n) => `<div class="nowcast" role="status">${weatherIcon(n.icon)}<span>${escapeHtml(n.text)}</span></div>`)
+    .join('');
+
+  const daylight = daily.daylight_duration || [];
+  const daylightMetric = daylight[0] != null ? `
+      <div class="metric">
+        <div class="val">${fmtDuration(daylight[0])}</div>
+        <div class="lbl">${t('daylight')}</div>
+        ${daylight[1] != null ? `<div class="sub">${t('daylightTomorrow').replace('{delta}', fmtDaylightChange(daylight[1] - daylight[0]))}</div>` : ''}
+      </div>` : '';
 
   const offlineNote = offline
     ? `<div class="offline-note" role="status">${escapeHtml(t('offlineNote').replace('{when}', formatUpdatedAt(loadedAt)))}</div>`
@@ -1348,7 +1403,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
       <div class="metric">
         <div class="val">${fmtTime(daily.sunrise[0])}</div>
         <div class="lbl">${t('sunrise')}</div>
-      </div>
+      </div>${daylightMetric}
       <div class="metric">
         <div class="val">${fmtTime(daily.sunset[0])}</div>
         <div class="lbl">${t('sunset')}</div>

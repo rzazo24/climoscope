@@ -518,7 +518,8 @@ input#cityInput::placeholder { color: var(--text-dim); }
 
 .sun-row {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 12px;
   padding-top: 18px;
   margin-top: 18px;
@@ -532,6 +533,12 @@ input#cityInput::placeholder { color: var(--text-dim); }
 .metric .val {
   font-size: 1.05rem;
   font-weight: 600;
+}
+
+.metric .sub {
+  margin-top: 3px;
+  font-size: 0.62rem;
+  color: var(--text-dim);
 }
 
 .clickable-metric {

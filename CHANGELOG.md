@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.8.0] - 2026-12-12
+
+### Added
+- Fog notice: when visibility drops under 1 km now or in the next 6 hours, a line under the current weather says when and how far you can see
+- Daylight: how long the day is, between sunrise and sunset, and how much longer or shorter tomorrow will be
+
 ## [1.7.0] - 2026-12-12
 
 ### Added

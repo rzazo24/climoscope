@@ -31,7 +31,16 @@ def test_seven_day_rows_line_up(app):
 
 def test_rain_in_the_next_two_hours(app):
     page = app()
-    expect(page.locator('.nowcast')).to_contain_text('Rain expected around')
+    expect(page.locator('.nowcast', has_text='Rain')).to_contain_text('Rain expected around')
+
+
+def test_fog_notice_and_daylight(app):
+    page = app(locale='es-ES')
+    fog = page.locator('.nowcast', has_text='Niebla')
+    expect(fog).to_contain_text('Niebla hacia las')
+    expect(fog).to_contain_text('visibilidad de 400 m')
+    expect(page.locator('.sun-row')).to_contain_text('9h 13m')
+    expect(page.locator('.sun-row')).to_contain_text('mañana −25 s')
 
 
 def test_language_follows_the_device_until_one_is_picked(app):
