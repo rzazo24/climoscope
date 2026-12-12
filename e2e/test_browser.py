@@ -43,6 +43,11 @@ def test_fog_notice_and_daylight(app):
     expect(page.locator('.sun-row')).to_contain_text('mañana −25 s')
 
 
+def test_compared_with_normal(app):
+    page = app(locale='es-ES')
+    expect(page.locator('.vs-normal')).to_have_text('4° sobre lo normal')
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')

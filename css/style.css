@@ -487,6 +487,13 @@ input#cityInput::placeholder { color: var(--text-dim); }
   line-height: 1;
 }
 
+.primary .vs-normal {
+  margin-top: 6px;
+  white-space: nowrap;
+  font-size: 0.68rem;
+  color: var(--text-dim);
+}
+
 .primary .desc {
   font-size: 0.8rem;
   color: var(--amber);

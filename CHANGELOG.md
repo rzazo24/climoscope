@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.9.0] - 2026-12-12
+
+### Added
+- "Above or below normal": under the current weather, today's high compared with the average for these dates over the last 10 years, from Open-Meteo's historical data. It's fetched once per place and day, and kept for offline use
+
 ## [1.8.0] - 2026-12-12
 
 ### Added

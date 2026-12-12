@@ -30,6 +30,7 @@ const precipModalClose = document.getElementById('precipModalClose');
 const FAVORITES_KEY = 'climoscope:favorites';
 const LAST_CITY_KEY = 'climoscope:lastCity';
 const LAST_WEATHER_KEY = 'climoscope:lastWeather'; // last forecast downloaded, shown when offline
+const NORMALS_KEY = 'climoscope:normals'; // the "normal" high per place and date, computed once and kept
 const OFFLINE_MAX_AGE_MS = 5 * 24 * 60 * 60 * 1000; // the forecast covers 7 days; past 5 the next 24 hours run out
 const UNIT_KEY = 'climoscope:unit';
 const LANG_KEY = 'climoscope:lang';
@@ -154,6 +155,10 @@ const STRINGS = {
     airQuality: 'Air quality',
     sunrise: 'Sunrise',
     sunset: 'Sunset',
+    normalWarmer: '{d} above normal',
+    normalColder: '{d} below normal',
+    normalSame: 'Normal for the season',
+    normalHint: "Today's high compared with the average for these dates over the last 10 years",
     daylight: 'Daylight',
     daylightTomorrow: 'tomorrow {delta}',
     daylightSame: 'same',
@@ -221,6 +226,10 @@ const STRINGS = {
     airQuality: 'Calidad del aire',
     sunrise: 'Amanecer',
     sunset: 'Atardecer',
+    normalWarmer: '{d} sobre lo normal',
+    normalColder: '{d} bajo lo normal',
+    normalSame: 'Normal para la época',
+    normalHint: 'Máxima de hoy frente a la media de estas fechas en los últimos 10 años',
     daylight: 'Luz del día',
     daylightTomorrow: 'mañana {delta}',
     daylightSame: 'igual',
@@ -1186,6 +1195,100 @@ function fogNotice(hourly, currentHourIdx) {
     : t('fogFrom').replace('{time}', fmtTime(hourly.time[start])).replace('{vis}', shown);
 }
 
+// ---------- Normal for the season ----------
+// "Normal" is the average high for this date ±7 days over the last 10 years,
+// from Open-Meteo's historical API (ERA5 reanalysis, ~10-25 km cells: an
+// approximation, especially on coasts and mountains). It changes little from
+// one day to the next, so it's computed once per place and date and kept in
+// localStorage, which also makes it available offline.
+const NORMAL_YEARS = 10;
+const NORMAL_WINDOW_DAYS = 7;
+const NORMALS_MAX_SAVED = 30;
+const normalsPending = new Set();
+
+function normalKeyFor(lat, lon, tz) {
+  try {
+    const today = cityNowKey(tz, 60).slice(0, 10);
+    return { key: `${lat.toFixed(2)},${lon.toFixed(2)},${today.slice(5)}`, today };
+  } catch (e) {
+    return null;
+  }
+}
+
+function loadNormals() {
+  try {
+    return JSON.parse(localStorage.getItem(NORMALS_KEY)) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function saveNormal(key, max) {
+  const normals = loadNormals();
+  normals[key] = { max, savedAt: Date.now() };
+  const keep = Object.entries(normals).sort((a, b) => b[1].savedAt - a[1].savedAt).slice(0, NORMALS_MAX_SAVED);
+  try {
+    localStorage.setItem(NORMALS_KEY, JSON.stringify(Object.fromEntries(keep)));
+  } catch (e) {
+    console.warn('Could not save the normal temperature to localStorage', e);
+  }
+}
+
+const isoDay = (date) => date.toISOString().slice(0, 10);
+const addDays = (date, days) => new Date(date.getTime() + days * 86400000);
+
+async function fetchNormalMax(lat, lon, today) {
+  const [year, month, day] = today.split('-').map(Number);
+  const first = addDays(new Date(Date.UTC(year - NORMAL_YEARS, month - 1, day)), -NORMAL_WINDOW_DAYS);
+  const last = addDays(new Date(Date.UTC(year - 1, month - 1, day)), NORMAL_WINDOW_DAYS);
+  const url = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lon}` +
+    `&start_date=${isoDay(first)}&end_date=${isoDay(last)}&daily=temperature_2m_max&timezone=auto`;
+  const { ok, data } = await fetchJson(url, 10000);
+  if (!ok || !data || data.error || !data.daily) throw new Error('Historical data unavailable');
+
+  const byDay = new Map(data.daily.time.map((d, i) => [d, data.daily.temperature_2m_max[i]]));
+  const values = [];
+  for (let y = year - NORMAL_YEARS; y < year; y++) {
+    const center = new Date(Date.UTC(y, month - 1, day));
+    for (let k = -NORMAL_WINDOW_DAYS; k <= NORMAL_WINDOW_DAYS; k++) {
+      const v = byDay.get(isoDay(addDays(center, k)));
+      if (v != null) values.push(v);
+    }
+  }
+  // Needs at least half the years' worth of days to be meaningful
+  if (values.length < (NORMAL_YEARS / 2) * (2 * NORMAL_WINDOW_DAYS + 1)) throw new Error('Not enough historical data');
+  return values.reduce((a, b) => a + b, 0) / values.length;
+}
+
+// The saved normal high, or null while it's being fetched (once ready, the
+// weather on screen is drawn again with it, if it's still the same place).
+function normalMaxFor(lat, lon, tz) {
+  const k = normalKeyFor(lat, lon, tz);
+  if (!k) return null;
+  const saved = loadNormals()[k.key];
+  if (saved) return saved.max;
+  if (!normalsPending.has(k.key)) {
+    normalsPending.add(k.key);
+    fetchNormalMax(lat, lon, k.today)
+      .then((max) => {
+        saveNormal(k.key, max);
+        if (lastData && lastData.lat === lat && lastData.lon === lon) renderAll(lastData);
+      })
+      .catch((e) => console.warn('Normal temperature unavailable', e))
+      .finally(() => normalsPending.delete(k.key));
+  }
+  return null;
+}
+
+// Today's high minus the normal one, as a short line; null if not available.
+function vsNormalText(todayMax, normalMax) {
+  if (todayMax == null || normalMax == null) return null;
+  const diff = todayMax - normalMax;
+  const shown = Math.round(Math.abs(unit === 'C' ? diff : diff * 9 / 5));
+  if (shown < 2) return t('normalSame');
+  return t(diff > 0 ? 'normalWarmer' : 'normalColder').replace('{d}', `${shown}°`);
+}
+
 function fmtDuration(seconds) {
   const minutes = Math.round(seconds / 60);
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`; // short: it shares a row with sunrise and sunset
@@ -1319,6 +1422,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
   const uvIndex = hourly.uv_index ? hourly.uv_index[currentHourIdx] : null;
   const aqi = airQuality ? aqiInfo(airQuality.european_aqi) : null;
 
+  const vsNormal = offline ? null : vsNormalText(daily.temperature_2m_max[0], normalMaxFor(lat, lon, data.timezone));
   const fog = fogNotice(hourly, currentHourIdx);
   const nowcast = rainNowcast(data.minutely_15, data.timezone);
   const notices = [
@@ -1354,6 +1458,7 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
       <div class="temp-block">
         <div class="temp">${fmtTemp(cur.temperature_2m)}</div>
         <div class="desc">${desc}</div>
+        ${vsNormal ? `<div class="vs-normal" title="${escapeHtml(t('normalHint'))}">${escapeHtml(vsNormal)}</div>` : ''}
       </div>
     </div>
     ${nowcastLine}
