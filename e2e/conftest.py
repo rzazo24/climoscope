@@ -83,6 +83,12 @@ class FakeApis:
             days = (datetime.date.fromisoformat(params['end_date']) - first).days + 1
             time = [str(first + datetime.timedelta(d)) for d in range(days)]
             return reply({'daily': {'time': time, 'temperature_2m_max': [11] * days}})
+        if 'marine-api' in url:  # sea right next to Donostia (43.32 N); anywhere else, 1° away
+            params = dict(p.split('=') for p in url.split('?')[1].split('&'))
+            lat, lon = float(params['latitude']), float(params['longitude'])
+            offset = 0.04 if abs(lat - 43.32) < 0.05 else 1.0
+            return reply({'latitude': lat + offset, 'longitude': lon,
+                          'current': {'wave_height': 1.8, 'wave_period': 11.2, 'sea_surface_temperature': 14.3}})
         if 'air-quality' in url:
             return reply({'current': {'european_aqi': 25, 'us_aqi': 30}})
         if 'geocoding-api' in url:
