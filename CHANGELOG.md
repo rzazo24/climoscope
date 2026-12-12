@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.9.1] - 2026-12-12
+
+### Fixed
+- On iPhone-sized screens, the comparison with normal (and long city names) pushed the temperature past the edge of the panel
+
 ## [1.9.0] - 2026-12-12
 
 ### Added
