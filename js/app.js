@@ -162,6 +162,10 @@ const STRINGS = {
     daylight: 'Daylight',
     daylightTomorrow: 'tomorrow {delta}',
     daylightSame: 'same',
+    stormNow: 'Thunderstorm now',
+    stormFrom: 'Thunderstorms possible around {time}',
+    stormHailNow: 'Thunderstorm with hail now',
+    stormHailFrom: 'Thunderstorms with hail possible around {time}',
     fogNow: 'Fog: visibility {vis}',
     fogFrom: 'Fog expected around {time}, visibility {vis}',
     now: 'Now',
@@ -233,6 +237,10 @@ const STRINGS = {
     daylight: 'Luz del día',
     daylightTomorrow: 'mañana {delta}',
     daylightSame: 'igual',
+    stormNow: 'Tormenta ahora',
+    stormFrom: 'Tormentas posibles hacia las {time}',
+    stormHailNow: 'Tormenta con granizo ahora',
+    stormHailFrom: 'Tormentas con granizo posibles hacia las {time}',
     fogNow: 'Niebla: visibilidad de {vis}',
     fogFrom: 'Niebla hacia las {time}, con visibilidad de {vis}',
     now: 'Ahora',
@@ -1176,6 +1184,21 @@ function rainNowcast(minutely, tz) {
   return say('From', start);
 }
 
+// Thunderstorm now or in the next 12 hours, from the hourly weather codes
+// (95: thunderstorm; 96 and 99: with hail). Null when none is forecast.
+const STORM_HOURS = 12;
+function stormNotice(hourly, currentHourIdx) {
+  const codes = hourly.weathercode || [];
+  const last = Math.min(currentHourIdx + STORM_HOURS, codes.length - 1);
+  let start = -1;
+  for (let i = currentHourIdx; i <= last; i++) if (codes[i] >= 95) { start = i; break; }
+  if (start < 0) return null;
+  let hail = false; // any hail while the storm lasts
+  for (let i = start; i < codes.length && codes[i] >= 95; i++) hail = hail || codes[i] >= 96;
+  const key = (hail ? 'stormHail' : 'storm') + (start === currentHourIdx ? 'Now' : 'From');
+  return t(key).replace('{time}', fmtTime(hourly.time[start]));
+}
+
 // Fog now or in the next 6 hours: visibility under 1 km, the WMO definition of
 // fog. Null when it stays clear or the data has no visibility.
 const FOG_M = 1000;
@@ -1424,9 +1447,11 @@ function renderAll({ data, airQuality, name, country, lat, lon, offline, loadedA
 
   const vsNormal = offline ? null : vsNormalText(daily.temperature_2m_max[0], normalMaxFor(lat, lon, data.timezone));
   const fog = fogNotice(hourly, currentHourIdx);
+  const storm = stormNotice(hourly, currentHourIdx);
   const nowcast = rainNowcast(data.minutely_15, data.timezone);
   const notices = [
-    nowcast && { icon: nowcast.snow ? 'snow' : 'rain', text: nowcast.text }, // the next 2 hours: first
+    storm && { icon: 'storm', text: storm }, // the most serious: first
+    nowcast && { icon: nowcast.snow ? 'snow' : 'rain', text: nowcast.text },
     fog && { icon: 'fog', text: fog },
   ].filter(Boolean);
   const nowcastLine = notices
