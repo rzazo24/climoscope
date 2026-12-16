@@ -29,3 +29,14 @@ test('a zero precipitation total still renders (not treated as missing data)', a
 
   assert.match(elements.mainPanel.innerHTML, /class="val precip-val clickable-metric">0 mm</);
 });
+
+test('decimals use a comma in Spanish', async () => {
+  const res = makeWeatherResponse();
+  res.daily.precipitation_sum = [2.34, 0, 0, 0, 0, 0, 0];
+  const { elements } = loadApp({
+    fetchImpl: mockFetch([['v1/forecast', res], ['v1/air-quality', makeAirQualityResponse()]]),
+    localStorageSeed: { 'climoscope:lang': 'es' },
+  });
+  await waitFor(() => elements.mainPanel.innerHTML.includes('precip-val'));
+  assert.match(elements.mainPanel.innerHTML, /class="val precip-val clickable-metric">2,3 mm</);
+});

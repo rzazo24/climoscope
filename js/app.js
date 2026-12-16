@@ -318,6 +318,16 @@ function aqiInfo(aqi) {
 }
 
 function cToF(c) { return (c * 9/5) + 32; }
+// A decimal number written the way the app's language does: "0,5" in
+// Spanish, "0.5" in English. `minDigits` keeps a fixed number of decimals.
+function fmtDecimal(v, maxDigits = 1, minDigits = 0) {
+  return new Intl.NumberFormat(t('locale'), {
+    minimumFractionDigits: minDigits,
+    maximumFractionDigits: maxDigits,
+    useGrouping: false,
+  }).format(v);
+}
+
 function fmtTemp(c) {
   const v = unit === 'C' ? c : cToF(c);
   return Math.round(v) + '°';
@@ -851,7 +861,7 @@ function openAqiModal() {
 }
 
 function fmtMm(v) {
-  return v != null ? `${Math.round(v * 10) / 10} mm` : '—';
+  return v != null ? `${fmtDecimal(v)} mm` : '—';
 }
 
 function openPrecipModal() {
@@ -866,7 +876,7 @@ function openPrecipModal() {
     <div class="detail-row"><span class="detail-label">${t('precipTotal')}</span><span class="detail-value">${fmtMm(daily.precipitation_sum[0])}</span></div>
     <div class="detail-row"><span class="detail-label">${t('precipRain')}</span><span class="detail-value">${fmtMm(daily.rain_sum[0])}</span></div>
     <div class="detail-row"><span class="detail-label">${t('precipShowers')}</span><span class="detail-value">${fmtMm(daily.showers_sum[0])}</span></div>
-    <div class="detail-row"><span class="detail-label">${t('precipSnow')}</span><span class="detail-value">${snow != null ? `${Math.round(snow * 10) / 10} cm` : '—'}</span></div>
+    <div class="detail-row"><span class="detail-label">${t('precipSnow')}</span><span class="detail-value">${snow != null ? `${fmtDecimal(snow)} cm` : '—'}</span></div>
     <div class="detail-row"><span class="detail-label">${t('precipHours')}</span><span class="detail-value">${hours != null ? Math.round(hours) : '—'}</span></div>
   `;
   setPrecipModalOpen(true);
@@ -1281,7 +1291,7 @@ function seaRowHtml(sea) {
       <div class="metric"><div class="val">${value}</div><div class="lbl">${label}</div></div>`);
   return `
     <div class="sun-row sea-row" title="${escapeHtml(t('seaHint'))}">
-      ${metric(sea.waves == null ? null : `${sea.waves.toFixed(1)} m`, t('waves'))}
+      ${metric(sea.waves == null ? null : `${fmtDecimal(sea.waves, 1, 1)} m`, t('waves'))}
       ${metric(sea.period == null ? null : `${Math.round(sea.period)} s`, t('wavePeriod'))}
       ${metric(sea.water == null ? null : fmtTemp(sea.water), t('seaTemp'))}
     </div>`;

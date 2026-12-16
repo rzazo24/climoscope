@@ -63,7 +63,7 @@ def test_header_fits_an_iphone_width(app):
 def test_sea_only_on_the_coast(app):
     coast = app(locale='es-ES', path='?lat=43.32&lon=-1.98&name=Donostia&country=Spain')
     sea = coast.locator('.sea-row')
-    expect(sea).to_contain_text('1.8 m')
+    expect(sea).to_contain_text('1,8 m')
     expect(sea).to_contain_text('11 s')
     expect(sea).to_contain_text('14°')
     inland = app(locale='es-ES')
