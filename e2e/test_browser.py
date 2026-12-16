@@ -89,6 +89,17 @@ def test_page_is_not_wider_than_an_iphone(app):
     assert page.evaluate('document.documentElement.scrollWidth') <= 390
 
 
+def test_last_metric_is_centered_on_a_phone(app):
+    page = app()
+    centers = page.evaluate("""() => {
+        const c = (r) => r.left + r.width / 2;
+        const grid = document.querySelector('.metrics').getBoundingClientRect();
+        const value = document.querySelector('.metrics > :last-child .val').getBoundingClientRect();
+        return [c(grid), c(value)];
+    }""")
+    assert abs(centers[0] - centers[1]) < 2, centers
+
+
 def test_language_follows_the_device_until_one_is_picked(app):
     expect(app(locale='es-ES').locator('#cityInput')).to_have_attribute('placeholder', 'Buscar ciudad...')
     expect(app(locale='en-GB').locator('#cityInput')).to_have_attribute('placeholder', 'Search city...')
