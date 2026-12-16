@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file, generated
 from the git history. Format loosely follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/);
 versioning follows [SemVer](https://semver.org/).
 
+## [1.12.3] - 2026-12-16
+
+### Fixed
+- Decimals now follow the app's language: "0,5 mm" in Spanish, "0.5 mm" in English (precipitation, snow and waves)
+
 ## [1.12.2] - 2026-12-16
 
 ### Fixed
